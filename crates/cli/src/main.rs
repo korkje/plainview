@@ -158,8 +158,11 @@ fn connect() -> io::Result<UnixStream> {
 }
 
 fn connect_or_start() -> Result<UnixStream, String> {
-    if let Ok(stream) = connect() {
-        return Ok(stream);
+    match connect() {
+        Ok(stream) => return Ok(stream),
+        // Such as a path that is too long for a socket. Starting the app would not help.
+        Err(e) if e.kind() == io::ErrorKind::InvalidInput => return Err(format!("cannot reach the app: {e}")),
+        Err(_) => {}
     }
     let app = find_app().ok_or("cannot find the Plainview app")?;
     let mut process = Process::new(app);
