@@ -95,8 +95,7 @@ fn requests_end_with_the_documented_result() {
     assert_eq!(run(&["status", "nope"]).status.code(), Some(1));
     assert_eq!(run(&[dir.path().join("missing.txt").to_str().unwrap()]).status.code(), Some(1));
     for args in [
-        &[][..],
-        &[path, "--wait", "--detach"],
+        &[path, "--wait", "--detach"][..],
         &[path, "--message", "Hi"],
         &["main.rs", "--focus", "KEY"],
         &[path, "--focus", "not a key"],

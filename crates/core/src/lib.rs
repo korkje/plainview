@@ -3,6 +3,7 @@
 
 pub mod env;
 pub mod file;
+pub mod folder;
 pub mod protocol;
 pub mod requests;
 pub mod server;

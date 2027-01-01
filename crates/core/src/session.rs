@@ -15,6 +15,8 @@ pub struct Session {
     hasher: RandomState,
     /// The version shown in the editor. `None` means the file does not exist.
     shown: Bytes,
+    /// The file when `poll` last read it.
+    stamp: file::Stamp,
     /// A newer version on disk that the user has not accepted or overwritten.
     incoming: Option<Bytes>,
     /// The file just before the user's first save.
@@ -51,6 +53,7 @@ impl Session {
                 .join(name),
             Err(e) => return Err(format!("Cannot open the file: {e}")),
         };
+        let stamp = file::stamp(&resolved);
         let shown = file::read(&resolved).map_err(|e| e.to_string())?;
         if let Some(bytes) = &shown {
             text::decode(bytes)?;
@@ -60,6 +63,7 @@ impl Session {
             path: resolved,
             hasher: RandomState::new(),
             shown,
+            stamp,
             incoming: None,
             before: None,
             saved: None,
@@ -94,7 +98,12 @@ impl Session {
 
     /// Returns the file's new contents the first time they are seen to differ.
     pub fn poll(&mut self) -> Result<Option<Document>, String> {
+        let stamp = file::stamp(&self.path);
+        if stamp == self.stamp {
+            return Ok(None);
+        }
         let disk = file::read(&self.path).map_err(|e| e.to_string())?;
+        self.stamp = stamp;
         if &disk == self.incoming.as_ref().unwrap_or(&self.shown) {
             return Ok(None);
         }

@@ -1,24 +1,76 @@
-//! The desktop app: one process, one window per open file.
+//! The desktop app: one process, one window per open file or folder.
+
+mod commands;
+mod watch;
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use plainview_core::folder::Folder;
 use plainview_core::protocol::Open;
 use plainview_core::requests::{Requests, Status};
 use plainview_core::server;
-use plainview_core::session::{Document, SaveResult, Session};
+use plainview_core::session::Session;
 use serde::Serialize;
-use tauri::menu::{AboutMetadata, MenuBuilder, MenuItem, SubmenuBuilder};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::menu::{AboutMetadata, Menu, MenuBuilder, MenuItem, SubmenuBuilder};
+use tauri::{
+    AppHandle, DragDropEvent, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
+};
+use tauri_plugin_dialog::DialogExt;
 
+#[derive(Default)]
 struct Window {
-    session: Session,
+    folder: Option<Arc<Folder>>,
+    watcher: Option<watch::Watcher>,
+    file: File,
     open: Open,
     request: Option<String>,
+    /// Whether the user changed a file they have since left.
+    saved_earlier: bool,
     /// Whether the page has loaded and can answer events.
     ready: bool,
+}
+
+#[derive(Default)]
+enum File {
+    #[default]
+    None,
+    Text(Box<Session>),
+    Image(PathBuf),
+}
+
+impl File {
+    fn open(path: &Path) -> Result<Self, String> {
+        if is_image(path) && path.is_file() {
+            return Ok(File::Image(path.canonicalize().map_err(|e| e.to_string())?));
+        }
+        Session::open(path).map(|session| File::Text(Box::new(session)))
+    }
+
+    fn path(&self) -> Option<&Path> {
+        match self {
+            File::None => None,
+            File::Text(session) => Some(session.path()),
+            File::Image(path) => Some(path),
+        }
+    }
+
+    fn session(&mut self) -> Option<&mut Session> {
+        match self {
+            File::Text(session) => Some(session),
+            _ => None,
+        }
+    }
+}
+
+fn is_image(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+        ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico"].contains(&e.to_ascii_lowercase().as_str())
+    })
 }
 
 #[derive(Default)]
@@ -35,30 +87,24 @@ impl Plainview {
     }
 
     fn with<T>(&self, window: &WebviewWindow, work: impl FnOnce(&mut Window) -> T) -> Result<T, String> {
-        self.windows().get_mut(window.label()).map(work).ok_or_else(|| "This file is closed".into())
+        self.windows().get_mut(window.label()).map(work).ok_or_else(|| "This window is closed".into())
     }
 
     /// Ends the window's request, if it has one that is still open.
     fn conclude(&self, window: &mut Window, cancelled: bool) {
         let Some(id) = window.request.take() else { return };
-        let status = match (cancelled, window.session.changed()) {
+        let (changed, keys) = match window.file.session() {
+            Some(session) if window.folder.is_none() => (session.changed(), session.changed_keys()),
+            Some(session) => (session.changed(), None),
+            None => (false, None),
+        };
+        let status = match (cancelled, changed || window.saved_earlier) {
             (true, _) => Status::Cancelled,
             (false, true) => Status::Saved,
             (false, false) => Status::Unchanged,
         };
-        self.requests.finish(&id, status, window.session.changed_keys());
+        self.requests.finish(&id, status, keys);
     }
-}
-
-#[derive(Serialize)]
-struct Start {
-    path: String,
-    env: bool,
-    document: Document,
-    line: Option<usize>,
-    focus: Option<String>,
-    message: Option<String>,
-    request: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -78,89 +124,112 @@ fn plain(text: &str) -> String {
         .collect()
 }
 
-#[tauri::command]
-fn start(window: WebviewWindow, state: State<Plainview>) -> Result<Start, String> {
-    state.with(&window, |w| {
-        w.ready = true;
-        Start {
-            path: plain(&w.session.path().to_string_lossy()).replace('\n', " "),
-            env: w.session.is_env(),
-            document: w.session.document(),
-            line: w.open.line,
-            focus: w.open.focus.clone(),
-            message: w.open.message.as_deref().map(|m| plain(m).chars().take(500).collect()),
-            request: w.request.is_some(),
+fn open(app: &AppHandle, open: Open, request: Option<String>) -> Result<(), String> {
+    let mut window = Window { request, ..Window::default() };
+    if open.path.is_dir() {
+        window.folder = Some(Arc::new(Folder::open(&open.path)?));
+    } else {
+        window.file = File::open(&open.path)?;
+    }
+    let path = window.folder.as_ref().map(|f| f.root()).or(window.file.path()).unwrap_or(&open.path).to_path_buf();
+    if window.request.is_none() {
+        let existing = app
+            .state::<Plainview>()
+            .windows()
+            .iter()
+            .find(|(_, w)| {
+                w.ready
+                    && w.request.is_none()
+                    && w.folder.as_ref().map(|f| f.root()).or(w.file.path()) == Some(path.as_path())
+            })
+            .map(|(label, _)| label.clone());
+        if let Some(existing) = existing.and_then(|label| app.get_webview_window(&label)) {
+            let _ = existing.emit_to(existing.label(), "goto", GoTo { line: open.line, focus: open.focus });
+            let _ = existing.unminimize();
+            return existing.set_focus().map_err(|e| e.to_string());
         }
-    })
+    }
+    window.open = open;
+    show(app, window, &path.file_name().unwrap_or(path.as_os_str()).to_string_lossy())
 }
 
-#[tauri::command]
-fn save(window: WebviewWindow, state: State<Plainview>, text: &str, overwrite: Option<&str>) -> Result<SaveResult, String> {
-    state.with(&window, |w| w.session.save(text, overwrite))?
+/// Opens an empty window that asks what to open, unless there is a window already.
+fn welcome(app: &AppHandle) {
+    if app.webview_windows().is_empty() {
+        let _ = show(app, Window::default(), "Plainview");
+    }
 }
 
-#[tauri::command]
-fn accept(window: WebviewWindow, state: State<Plainview>, version: &str) -> Result<bool, String> {
-    state.with(&window, |w| w.session.accept(version))
+fn show(app: &AppHandle, window: Window, title: &str) -> Result<(), String> {
+    let state = app.state::<Plainview>();
+    let label = format!("window-{}", state.next.fetch_add(1, Ordering::Relaxed));
+    let (width, height) = if window.folder.is_some() { (1120.0, 760.0) } else { (820.0, 620.0) };
+    if let Some(folder) = window.folder.clone() {
+        std::thread::spawn(move || folder.index());
+    }
+    // The page asks for its contents as soon as it loads, so this comes first.
+    state.windows().insert(label.clone(), window);
+    #[cfg(target_os = "macos")]
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+    let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::default())
+        .title(plain(title))
+        .inner_size(width, height)
+        .min_inner_size(420.0, 260.0)
+        .on_navigation(|url| url.scheme() == "tauri" || (cfg!(debug_assertions) && url.host_str() == Some("localhost")));
+    #[cfg(feature = "e2e")]
+    let builder = match std::env::var("PLAINVIEW_E2E_SCRIPT").map(std::fs::read_to_string) {
+        Ok(Ok(script)) => {
+            // Side by side, because macOS does not draw windows that are covered.
+            let slot: u32 = std::env::var("PLAINVIEW_E2E_SLOT").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
+            builder
+                .initialization_script(script)
+                .inner_size(430.0, 360.0)
+                .position(f64::from(slot % 4) * 435.0, 30.0 + f64::from(slot / 4) * 395.0)
+        }
+        _ => builder,
+    };
+    match builder.build() {
+        Ok(window) => {
+            let _ = window.set_focus();
+            Ok(())
+        }
+        Err(e) => {
+            state.windows().remove(&label);
+            Err(format!("Cannot open a window: {e}"))
+        }
+    }
 }
 
-#[tauri::command]
-fn finish(window: WebviewWindow, state: State<Plainview>, cancelled: bool) -> Result<(), String> {
-    state.with(&window, |w| state.conclude(w, cancelled))?;
-    window.destroy().map_err(|e| e.to_string())
+/// Opens paths chosen in the app or the system, showing what went wrong if needed.
+fn open_all(app: &AppHandle, paths: Vec<PathBuf>) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        for path in paths {
+            if let Err(message) = open(&app, Open { path, ..Open::default() }, None) {
+                app.dialog().message(message).title("Plainview").show(|_| {});
+            }
+        }
+    });
 }
 
-#[tauri::command]
-fn keep_open(state: State<Plainview>) {
-    state.quitting.store(false, Ordering::Relaxed);
+fn choose(app: &AppHandle, folder: bool) {
+    let handle = app.clone();
+    let done = move |paths: Option<Vec<tauri_plugin_dialog::FilePath>>| {
+        let paths = paths.into_iter().flatten().filter_map(|p| p.into_path().ok()).collect();
+        open_all(&handle, paths);
+    };
+    if folder {
+        app.dialog().file().pick_folders(done);
+    } else {
+        app.dialog().file().pick_files(done);
+    }
 }
 
 struct Windows(AppHandle);
 
 impl server::App for Windows {
-    fn open(&self, open: Open, request: Option<String>) -> Result<(), String> {
-        let state = self.0.state::<Plainview>();
-        let session = Session::open(&open.path)?;
-        if request.is_none() {
-            let existing = state
-                .windows()
-                .iter()
-                .find(|(_, w)| w.ready && w.request.is_none() && w.session.path() == session.path())
-                .map(|(label, _)| label.clone());
-            if let Some(window) = existing.and_then(|label| self.0.get_webview_window(&label)) {
-                let _ = window.emit_to(window.label(), "goto", GoTo { line: open.line, focus: open.focus });
-                let _ = window.unminimize();
-                return window.set_focus().map_err(|e| e.to_string());
-            }
-        }
-        let label = format!("file-{}", state.next.fetch_add(1, Ordering::Relaxed));
-        let title = session.path().file_name().map(|n| plain(&n.to_string_lossy())).unwrap_or_default();
-        // The page asks for its file as soon as it loads, so this comes first.
-        state.windows().insert(label.clone(), Window { session, open, request, ready: false });
-        #[cfg(target_os = "macos")]
-        let _ = self.0.set_activation_policy(tauri::ActivationPolicy::Regular);
-        let builder = WebviewWindowBuilder::new(&self.0, &label, WebviewUrl::default())
-            .title(title)
-            .inner_size(820.0, 620.0)
-            .min_inner_size(420.0, 260.0)
-            .on_navigation(|url| {
-                url.scheme() == "tauri" || (cfg!(debug_assertions) && url.host_str() == Some("localhost"))
-            });
-        #[cfg(feature = "e2e")]
-        let builder = match std::env::var("PLAINVIEW_E2E_SCRIPT").map(std::fs::read_to_string) {
-            Ok(Ok(script)) => builder.initialization_script(script),
-            _ => builder,
-        };
-        match builder.build() {
-            Ok(window) => {
-                let _ = window.set_focus();
-                Ok(())
-            }
-            Err(e) => {
-                state.windows().remove(&label);
-                Err(format!("Cannot open a window: {e}"))
-            }
-        }
+    fn open(&self, request: Open, id: Option<String>) -> Result<(), String> {
+        open(&self.0, request, id)
     }
 
     fn withdrawn(&self, id: &str) {
@@ -169,17 +238,6 @@ impl server::App for Windows {
         if let Some((label, window)) = windows.iter_mut().find(|(_, w)| w.request.as_deref() == Some(id)) {
             window.request = None;
             let _ = self.0.emit_to(label.as_str(), "withdrawn", ());
-        }
-    }
-}
-
-fn watch(app: AppHandle) {
-    loop {
-        std::thread::sleep(Duration::from_millis(500));
-        for (label, window) in app.state::<Plainview>().windows().iter_mut().filter(|(_, w)| w.ready) {
-            if let Ok(Some(document)) = window.session.poll() {
-                let _ = app.emit_to(label.as_str(), "disk", document);
-            }
         }
     }
 }
@@ -198,13 +256,16 @@ fn quit(app: &AppHandle) {
 
 fn window_closed(app: &AppHandle, label: &str) {
     let state = app.state::<Plainview>();
-    let empty = {
+    let (closed, empty) = {
         let mut windows = state.windows();
-        if let Some(mut window) = windows.remove(label) {
-            state.conclude(&mut window, false);
+        let mut closed = windows.remove(label);
+        if let Some(window) = &mut closed {
+            state.conclude(window, false);
         }
-        windows.is_empty()
+        (closed, windows.is_empty())
     };
+    // Stopping a watcher can take a moment, so do not hold the lock meanwhile.
+    drop(closed);
     if !empty {
         return;
     }
@@ -216,9 +277,12 @@ fn window_closed(app: &AppHandle, label: &str) {
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 }
 
-fn menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let item = |id, text, keys| MenuItem::with_id(app, id, text, true, Some(keys));
     // The system's own Quit item would skip the unsaved-changes question.
-    let quit = MenuItem::with_id(app, "quit", "Quit Plainview", true, Some("CmdOrCtrl+Q"))?;
+    let quit = item("quit", "Quit Plainview", "CmdOrCtrl+Q")?;
+    let open_file = item("open-file", "Open File…", "CmdOrCtrl+O")?;
+    let open_folder = item("open-folder", "Open Folder…", "CmdOrCtrl+Shift+O")?;
     let main = SubmenuBuilder::new(app, "Plainview")
         .about(Some(AboutMetadata::default()))
         .separator()
@@ -227,7 +291,8 @@ fn menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
         .separator()
         .item(&quit)
         .build()?;
-    let file = SubmenuBuilder::new(app, "File").close_window().build()?;
+    let file =
+        SubmenuBuilder::new(app, "File").items(&[&open_file, &open_folder]).separator().close_window().build()?;
     let edit = SubmenuBuilder::new(app, "Edit").cut().copy().paste().select_all().build()?;
     let window = SubmenuBuilder::new(app, "Window").minimize().fullscreen().build()?;
     MenuBuilder::new(app).items(&[&main, &file, &edit, &window]).build()
@@ -242,15 +307,19 @@ fn main() {
             std::process::exit(1);
         }
     };
+    // The command passes this when it starts the app, and then says what to open.
+    let background = std::env::args().any(|arg| arg == "--background");
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(Plainview::default())
         .menu(menu)
-        .on_menu_event(|app, event| {
-            if event.id() == "quit" {
-                quit(app);
-            }
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "quit" => quit(app),
+            "open-file" => choose(app, false),
+            "open-folder" => choose(app, true),
+            _ => {}
         })
-        .invoke_handler(tauri::generate_handler![start, save, accept, finish, keep_open])
+        .invoke_handler(commands::all())
         .on_window_event(|window, event| {
             let app = window.app_handle();
             match event {
@@ -261,16 +330,25 @@ fn main() {
                         let _ = app.emit_to(window.label(), "close", ());
                     }
                 }
+                WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => open_all(app, paths.clone()),
                 WindowEvent::Destroyed => window_closed(app, window.label()),
                 _ => {}
             }
         })
-        .setup(|app| {
+        .setup(move |app| {
             let handle = app.handle().clone();
             let requests = app.state::<Plainview>().requests.clone();
             std::thread::spawn(move || server.run(Arc::new(Windows(handle)), requests));
             let handle = app.handle().clone();
-            std::thread::spawn(move || watch(handle));
+            std::thread::spawn(move || watch::open_files(handle));
+            if !background {
+                // Files opened from the system arrive just after the app starts.
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(300));
+                    welcome(&handle);
+                });
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -278,6 +356,12 @@ fn main() {
     app.run(|app, event| match event {
         // Without a code, this only means that the last window closed.
         RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+        #[cfg(target_os = "macos")]
+        RunEvent::Opened { urls } => {
+            open_all(app, urls.iter().filter_map(|url| url.to_file_path().ok()).collect());
+        }
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { has_visible_windows: false, .. } => welcome(app),
         RunEvent::Exit => {
             let state = app.state::<Plainview>();
             for window in state.windows().values_mut() {

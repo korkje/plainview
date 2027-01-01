@@ -1,8 +1,9 @@
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
+import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorSelection, EditorState, Text, Transaction, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers } from "@codemirror/view";
 import { innerValue, parseEnv } from "./env";
+import { highlighting, loadLanguage } from "./language";
 import { envMask, revealAll } from "./mask";
 
 export interface ViewerOptions {
@@ -10,11 +11,16 @@ export interface ViewerOptions {
   text: string;
   /** Mask values and allow jumping to a key. */
   env?: boolean;
+  /** Used to choose the language. */
+  path?: string;
   /** Mark the lines that do not appear in this other version. */
   compareWith?: string;
   /** Called when editing starts or stops, and when the text or dirty state may have changed. */
   onChange?: () => void;
 }
+
+/** Above this many characters, highlighting costs more than it helps. */
+const MAX_HIGHLIGHTED = 3_000_000;
 
 function markDifferent(text: string, other: string): Extension {
   const known = new Set(other.split("\n"));
@@ -32,6 +38,10 @@ function markDifferent(text: string, other: string): Extension {
 export class Viewer {
   readonly view: EditorView;
   private readonly mode = new Compartment();
+  private readonly wrapping = new Compartment();
+  private readonly language = new Compartment();
+  private readonly changes = new Compartment();
+  private changesShown = 0;
   /** The text as last loaded or saved. */
   private loaded: Text;
   /** `loaded`, plus an entry added by `focusKey` that the user has not touched. */
@@ -44,6 +54,12 @@ export class Viewer {
         doc: options.text,
         extensions: [
           this.mode.of(this.modeExtension(false)),
+          this.wrapping.of([]),
+          this.language.of([]),
+          this.changes.of([]),
+          highlighting,
+          // Lets the keyboard scroll, search and copy while read-only.
+          EditorView.contentAttributes.of({ tabindex: "0", "aria-label": "File contents" }),
           lineNumbers(),
           history(),
           drawSelection(),
@@ -60,6 +76,57 @@ export class Viewer {
       }),
     });
     this.loaded = this.untouched = this.view.state.doc;
+    if (options.path && !options.env && options.text.length < MAX_HIGHLIGHTED) void this.highlight(options.path);
+  }
+
+  private async highlight(path: string) {
+    // Without its language, a file is still readable.
+    const language = await loadLanguage(path).catch(() => null);
+    if (language) this.view.dispatch({ effects: this.language.reconfigure(language) });
+  }
+
+  set wrap(wrap: boolean) {
+    this.view.dispatch({ effects: this.wrapping.reconfigure(wrap ? EditorView.lineWrapping : []) });
+  }
+
+  /** Shows what changed since `original`, or stops if it is null. */
+  async showChanges(original: string | null) {
+    const mine = ++this.changesShown;
+    const extension =
+      original === null
+        ? []
+        : (await import("@codemirror/merge")).unifiedMergeView({
+            original,
+            mergeControls: false,
+            collapseUnchanged: { margin: 4, minSize: 8 },
+            diffConfig: { scanLimit: 2000, timeout: 200 },
+          });
+    if (mine === this.changesShown) this.view.dispatch({ effects: this.changes.reconfigure(extension) });
+  }
+
+  openSearch() {
+    openSearchPanel(this.view);
+  }
+
+  /** The selected lines, such as `12` or `12-20`. */
+  get selectedLines(): string {
+    const { doc, selection } = this.view.state;
+    const { from, to, empty } = selection.main;
+    const first = doc.lineAt(from).number;
+    const end = doc.lineAt(to);
+    const last = !empty && to === end.from ? end.number - 1 : end.number;
+    return last > first ? `${first}-${last}` : String(first);
+  }
+
+  get selectedText(): string {
+    const { from, to } = this.view.state.selection.main;
+    return this.view.state.sliceDoc(from, to);
+  }
+
+  /** The line at the top of the view. */
+  get topLine(): number {
+    const block = this.view.lineBlockAtHeight(this.view.scrollDOM.scrollTop);
+    return this.view.state.doc.lineAt(block.from).number;
   }
 
   private modeExtension(editing: boolean): Extension {
@@ -116,12 +183,12 @@ export class Viewer {
     this.view.dispatch({ effects: revealAll.of(shown) });
   }
 
-  goToLine(number: number) {
+  goToLine(number: number, y: "center" | "start" = "center") {
     const { doc } = this.view.state;
     const line = doc.line(Math.min(Math.max(number, 1), doc.lines));
     this.view.dispatch({
       selection: { anchor: line.from },
-      effects: EditorView.scrollIntoView(line.from, { y: "center" }),
+      effects: EditorView.scrollIntoView(line.from, { y }),
     });
   }
 

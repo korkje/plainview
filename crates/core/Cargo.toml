@@ -7,7 +7,11 @@ repository.workspace = true
 description = "File, .env and request handling for the Plainview app"
 
 [dependencies]
+grep-regex = "0.1"
+grep-searcher = "0.1"
+ignore = "0.4"
 libc.workspace = true
+nucleo-matcher = "0.3"
 serde.workspace = true
 serde_json.workspace = true
 similar = "2"

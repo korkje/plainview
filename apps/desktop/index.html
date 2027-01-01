@@ -8,21 +8,34 @@
   <body>
     <section id="request" hidden>
       <div>
-        <small>Message from the command that opened this file</small>
+        <small>Message from the command that opened this</small>
         <p id="message"></p>
       </div>
       <button id="cancel">Cancel</button>
       <button id="done" class="primary">Done</button>
     </section>
-    <header>
-      <span id="path"></span>
-      <span id="state" role="status"></span>
-      <button id="reveal" hidden>Show values</button>
-      <button id="edit" title="Edit (e)">Edit</button>
-      <button id="save" title="Save (⌘S)" hidden>Save</button>
-    </header>
-    <p id="notice" role="alert" hidden></p>
-    <main></main>
+    <div id="window">
+      <nav id="sidebar" hidden>
+        <div id="filter">
+          <button id="all" aria-pressed="true">Files</button>
+          <button id="changed" aria-pressed="false" hidden>Changed</button>
+        </div>
+      </nav>
+      <div id="resize" hidden></div>
+      <div id="content">
+        <header>
+          <span id="path"></span>
+          <span id="state" role="status"></span>
+          <button id="reveal" hidden>Show values</button>
+          <button id="diff" hidden aria-pressed="false">Changes</button>
+          <button id="preview" hidden>Source</button>
+          <button id="edit" title="Edit (e)" hidden>Edit</button>
+          <button id="save" title="Save (⌘S)" hidden>Save</button>
+        </header>
+        <p id="notice" role="alert" hidden></p>
+        <main></main>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

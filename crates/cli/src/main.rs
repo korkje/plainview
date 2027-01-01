@@ -14,7 +14,7 @@ use plainview_core::requests::RequestResult;
 #[derive(Parser)]
 #[command(name = "plainview", version, args_conflicts_with_subcommands = true)]
 struct Args {
-    /// File to open, optionally with a line: src/app.ts:42
+    /// File or folder to open, optionally with a line: src/app.ts:42 [default: this folder]
     path: Option<String>,
     /// Block until the user finishes, then print the result as JSON
     #[arg(long, conflicts_with = "detach")]
@@ -73,8 +73,7 @@ fn run(args: Args) -> Result<u8, String> {
 }
 
 fn open(args: Args) -> Result<u8, String> {
-    let Some(path) = args.path else { usage("give a file to open") };
-    let (path, line) = split_line(&path);
+    let (path, line) = split_line(args.path.as_deref().unwrap_or("."));
     let is_request = args.wait || args.detach;
     if args.message.is_some() && !is_request {
         usage("--message needs --wait or --detach");
@@ -164,6 +163,7 @@ fn connect_or_start() -> Result<UnixStream, String> {
     }
     let app = find_app().ok_or("cannot find the Plainview app")?;
     let mut process = Process::new(app);
+    process.arg("--background");
     process.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     // A separate session keeps the app alive when an agent's shell is stopped.
     // Safety: setsid is safe to call between fork and exec.

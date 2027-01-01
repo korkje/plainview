@@ -1,0 +1,181 @@
+//! What the page can ask for. Each command works on the calling window's own
+//! folder and file. All but the shortest run off the main thread.
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use plainview_core::folder::{Change, Entry, Folder, Matches};
+use plainview_core::session::{Document, SaveResult};
+use serde::Serialize;
+use tauri::ipc::{Invoke, Response};
+use tauri::{AppHandle, State, WebviewWindow};
+
+use crate::{File, Plainview, Window, plain, watch};
+
+type Result<T> = std::result::Result<T, String>;
+
+pub fn all() -> impl Fn(Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![
+        start, open_file, image, save, accept, finish, keep_open, choose, list, index, find, search, changes,
+        committed, open_link
+    ]
+}
+
+#[derive(Serialize)]
+struct Start {
+    folder: Option<String>,
+    file: Option<FileView>,
+    line: Option<usize>,
+    focus: Option<String>,
+    message: Option<String>,
+    request: bool,
+}
+
+#[derive(Serialize)]
+struct FileView {
+    path: String,
+    env: bool,
+    /// `None` for an image, which the page then asks for.
+    document: Option<Document>,
+}
+
+fn shown(path: &std::path::Path) -> String {
+    plain(&path.to_string_lossy()).replace('\n', " ")
+}
+
+impl File {
+    fn view(&self) -> Option<FileView> {
+        let path = shown(self.path()?);
+        Some(match self {
+            File::Text(session) => FileView { path, env: session.is_env(), document: Some(session.document()) },
+            _ => FileView { path, env: false, document: None },
+        })
+    }
+}
+
+fn folder(window: &WebviewWindow, state: &Plainview) -> Result<Arc<Folder>> {
+    state.with(window, |w| w.folder.clone())?.ok_or_else(|| "No folder is open".into())
+}
+
+fn session<T>(
+    window: &WebviewWindow,
+    state: &Plainview,
+    work: impl FnOnce(&mut plainview_core::session::Session) -> T,
+) -> Result<T> {
+    state.with(window, |w| w.file.session().map(work))?.ok_or_else(|| "No text file is open".into())
+}
+
+#[tauri::command]
+fn start(app: AppHandle, window: WebviewWindow, state: State<Plainview>) -> Result<Start> {
+    state.with(&window, |w| {
+        w.ready = true;
+        if let (Some(folder), None) = (&w.folder, &w.watcher) {
+            w.watcher = watch::Watcher::start(app, window.label().into(), folder.clone());
+        }
+        Start {
+            folder: w.folder.as_ref().map(|f| shown(f.root())),
+            file: w.file.view(),
+            line: w.open.line,
+            focus: w.open.focus.clone(),
+            message: w.open.message.as_deref().map(|m| plain(m).chars().take(500).collect()),
+            request: w.request.is_some(),
+        }
+    })
+}
+
+#[tauri::command(async)]
+fn open_file(window: WebviewWindow, state: State<Plainview>, path: String) -> Result<FileView> {
+    let file = File::open(&folder(&window, &state)?.resolve(&path)?)?;
+    let view = file.view().ok_or("No file is open")?;
+    state.with(&window, |w: &mut Window| {
+        w.saved_earlier |= w.file.session().is_some_and(|s| s.changed());
+        w.file = file;
+    })?;
+    Ok(view)
+}
+
+#[tauri::command(async)]
+fn image(window: WebviewWindow, state: State<Plainview>) -> Result<Response> {
+    let path = state.with(&window, |w| match &w.file {
+        File::Image(path) => Some(path.clone()),
+        _ => None,
+    })?;
+    let bytes = plainview_core::file::read(&path.ok_or("No image is open")?).map_err(|e| e.to_string())?;
+    Ok(Response::new(bytes.ok_or("The image was deleted")?))
+}
+
+#[tauri::command(async)]
+fn save(window: WebviewWindow, state: State<Plainview>, text: String, overwrite: Option<String>) -> Result<SaveResult> {
+    session(&window, &state, |s| s.save(&text, overwrite.as_deref()))?
+}
+
+#[tauri::command(async)]
+fn accept(window: WebviewWindow, state: State<Plainview>, version: String) -> Result<bool> {
+    session(&window, &state, |s| s.accept(&version))
+}
+
+#[tauri::command]
+fn finish(window: WebviewWindow, state: State<Plainview>, cancelled: bool) -> Result<()> {
+    state.with(&window, |w| state.conclude(w, cancelled))?;
+    window.destroy().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn keep_open(state: State<Plainview>) {
+    state.quitting.store(false, Ordering::Relaxed);
+}
+
+#[tauri::command]
+fn choose(app: AppHandle, folder: bool) {
+    crate::choose(&app, folder);
+}
+
+#[tauri::command(async)]
+fn list(window: WebviewWindow, state: State<Plainview>, path: String) -> Result<Vec<Entry>> {
+    let folder = folder(&window, &state)?;
+    #[cfg(not(target_os = "macos"))]
+    state.with(&window, |w| {
+        if let (Some(watcher), Ok(path)) = (&mut w.watcher, folder.resolve(&path)) {
+            watcher.add(&path);
+        }
+    })?;
+    folder.list(&path)
+}
+
+#[tauri::command(async)]
+fn index(window: WebviewWindow, state: State<Plainview>) -> Result<()> {
+    folder(&window, &state)?.index();
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn find(window: WebviewWindow, state: State<Plainview>, query: String) -> Result<Vec<String>> {
+    Ok(folder(&window, &state)?.find(&query))
+}
+
+#[tauri::command(async)]
+fn search(window: WebviewWindow, state: State<Plainview>, query: String) -> Result<Option<Matches>> {
+    folder(&window, &state)?.search(&query)
+}
+
+#[tauri::command(async)]
+fn changes(window: WebviewWindow, state: State<Plainview>) -> Result<Option<Vec<Change>>> {
+    Ok(folder(&window, &state)?.changes())
+}
+
+#[tauri::command(async)]
+fn committed(window: WebviewWindow, state: State<Plainview>, path: String) -> Result<Option<String>> {
+    Ok(folder(&window, &state)?.committed(&path))
+}
+
+/// Opens a web page in the browser.
+#[tauri::command(async)]
+fn open_link(url: String) -> Result<()> {
+    let url = tauri::Url::parse(&url).map_err(|e| e.to_string())?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err("Only web links can be opened".into());
+    }
+    let program = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    let status = std::process::Command::new(program).arg(url.as_str()).status().map_err(|e| e.to_string())?;
+    if status.success() { Ok(()) } else { Err("The link could not be opened".into()) }
+}

@@ -2,9 +2,11 @@
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
+use std::os::unix::fs::{MetadataExt, fchown};
 use std::path::Path;
+use std::time::SystemTime;
 
-pub const MAX_SIZE: u64 = 10 * 1024 * 1024;
+pub const MAX_SIZE: u64 = 50 * 1024 * 1024;
 
 /// Returns `None` if the file does not exist.
 pub fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {
@@ -13,16 +15,24 @@ pub fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {
         other => other?,
     };
     if meta.is_dir() {
-        return Err(io::Error::other("Plainview cannot open folders yet"));
+        return Err(io::Error::other("This is a folder"));
     }
     // Reading a named pipe, which some secret managers use for .env, would hang.
     if !meta.is_file() {
         return Err(io::Error::other("This is not a regular file"));
     }
     if meta.len() > MAX_SIZE {
-        return Err(io::Error::other("Files over 10 MB are not supported yet"));
+        return Err(io::Error::other("Files over 50 MB are not supported"));
     }
     fs::read(path).map(Some)
+}
+
+/// Changes whenever the file does, without reading it.
+pub type Stamp = Option<(SystemTime, u64, u64)>;
+
+pub fn stamp(path: &Path) -> Stamp {
+    let meta = fs::metadata(path).ok()?;
+    Some((meta.modified().ok()?, meta.len(), meta.ino()))
 }
 
 /// Replaces the file in one step, so a failure leaves the original intact.
@@ -55,7 +65,6 @@ pub fn replace(path: &Path, bytes: &[u8], unchanged: impl Fn() -> bool) -> io::R
 }
 
 fn copy_metadata(from: &File, to: &File) -> io::Result<()> {
-    use std::os::unix::fs::{MetadataExt, fchown};
     let (old, new) = (from.metadata()?, to.metadata()?);
     if (old.uid(), old.gid()) != (new.uid(), new.gid()) {
         fchown(to, Some(old.uid()), Some(old.gid())).map_err(|_| {
