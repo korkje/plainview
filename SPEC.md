@@ -25,6 +25,14 @@ Most code is now written by agents, so many developers no longer need an IDE. Th
 
 An "Open in..." command hands the file to a real editor when one is needed.
 
+## Look and feel
+
+- The file is the main character. The app around it is quiet, and the same on every screen.
+- A request is the exception: then the question comes first.
+- On macOS it follows Apple's Human Interface Guidelines. Elsewhere it uses that system's shortcuts, fonts, title bar and button order.
+- Every command is in the menu. The title bar only has what depends on the open file.
+- Buttons beside each other are the same size. Colour marks the main one.
+
 ## Version 1
 
 ### Viewing
@@ -44,7 +52,7 @@ An "Open in..." command hands the file to a real editor when one is needed.
 
 ### Editing
 
-- `e` or the pencil button starts editing. `Esc` returns to viewing and keeps unsaved changes.
+- `E` or the Edit button starts editing. `Esc` returns to viewing and keeps unsaved changes.
 - Typing, undo and redo, find and replace, save. Nothing else.
 - Saving is always explicit, and unsaved files are clearly marked.
 - Saving preserves encoding, line endings, final newline, file permissions and symlinks. Changing one value produces a one-line diff.
@@ -57,6 +65,7 @@ An "Open in..." command hands the file to a real editor when one is needed.
 - Applies to `.env` and `.env.*`.
 - Values are masked until revealed, one at a time or all together.
 - The value being edited is visible while it is being edited.
+- Hidden values are not copied or previewed, and never fill in the search field.
 - Unsaved contents are never written to recovery files or logs.
 - Opening a `.env` file that does not exist starts an empty one. Saving creates it, readable only by the user.
 - Commented-out assignments and lines that are not valid assignments are masked too, because either may hold a secret.
@@ -111,7 +120,7 @@ plainview cancel <id>                 # withdraw the request
 
 Exit code 1 means an error, and 2 means incorrect usage.
 
-- A request bar shows the message with **Done** and **Cancel** buttons. Saving alone does not finish the request, so the user can save more than once.
+- A request bar shows the message with **Done** and **Cancel** buttons. With unsaved changes the button reads **Save and Finish**, and does that. Saving alone does not finish the request, so the user can save more than once.
 - Closing the file or window counts as Done, after the unsaved-changes prompt.
 - Cancel finishes the request but does not undo changes already saved.
 - `changed` lists key names for `.env` files. It is omitted for other files.

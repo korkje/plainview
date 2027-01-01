@@ -12,7 +12,7 @@ Files reload by themselves when something else changes them, and keep their plac
 
 ## Change something
 
-Press `e` to edit, and `⌘S` to save. Editing is meant for small fixes, so there is no autocomplete or formatting.
+Press `E` to edit, and save when you are done. Editing is meant for small fixes, so there is no autocomplete or formatting.
 
 - Nothing is saved until you save it.
 - Only what you changed is written. Line endings, permissions and links stay as they were.
@@ -20,19 +20,23 @@ Press `e` to edit, and `⌘S` to save. Editing is meant for small fixes, so ther
 
 ## Keys
 
-| Key | Action |
-| --- | --- |
-| `⌘P` | Find a file |
-| `⇧⌘F` | Search in the folder |
-| `⌘F` | Find in the file |
-| `⌘[` / `⌘]` | Back / forward |
-| `e` / `Esc` | Start / stop editing |
-| `⌘S` | Save |
-| `⇧⌘C` | Copy `path:line`, ready to paste to an agent |
-| `⌥Z` | Wrap long lines |
-| `⌘+` / `⌘-` / `⌘0` | Text size |
-| `⌘O` / `⇧⌘O` | Open a file / folder |
-| `⌘W` | Close the window |
+| macOS | Windows and Linux | Action |
+| --- | --- | --- |
+| `⌘P` | `Ctrl+P` | Find a file |
+| `⇧⌘F` | `Ctrl+Shift+F` | Search in the folder |
+| `⌘F` | `Ctrl+F` | Find in the file |
+| `⌘[` / `⌘]` | `Alt+←` / `Alt+→` | Back / forward |
+| `E` / `Esc` | `E` / `Esc` | Start / stop editing |
+| `⌘S` | `Ctrl+S` | Save |
+| `⌘↩` | `Ctrl+Enter` | Save and finish a request |
+| `⇧⌘C` | `Ctrl+Shift+C` | Copy `path:line`, ready to paste to an agent |
+| `⌥Z` | `Alt+Z` | Wrap long lines |
+| `⌃⌘S` | `Ctrl+B` | Hide or show the sidebar |
+| `⌘+` / `⌘-` / `⌘0` | `Ctrl` with `+` / `-` / `0` | Text size |
+| `⌘O` / `⇧⌘O` | `Ctrl+O` / `Ctrl+Shift+O` | Open a file / folder |
+| `⌘W` | `Ctrl+W` | Close the window |
+
+Everything is also in the menu: the menu bar on macOS, and the **•••** button elsewhere.
 
 ## Settings
 
