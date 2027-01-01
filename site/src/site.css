@@ -65,12 +65,5 @@ header { view-transition-name: header; }
 @keyframes appear { from { opacity: 0; } }
 @keyframes drop { from { translate: 0 -6px; } }
 
-.mark .v { fill: light-dark(#f2683d, #ff885e); }
 html { color-scheme: light; }
 html.dark { color-scheme: dark; }
-@media (prefers-reduced-motion: no-preference) {
-  .mark mask path { stroke-dasharray: 1; }
-  /* The v is written again when the logo is pointed at. */
-  @media (hover: hover) { a:hover > .rt-Flex > .mark mask path { animation: write 0.4s cubic-bezier(0.5, 0, 0.2, 1); } }
-}
-@keyframes write { from { stroke-dashoffset: 1; } }
