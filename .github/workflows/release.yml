@@ -1,10 +1,11 @@
-# Publishes the packages with trusted publishing: GitHub proves who it is to npm
+# Publishes the packages once the draft release that package.yml made is published.
+# Uses trusted publishing: GitHub proves who it is to npm
 # and crates.io, so no tokens are stored. Each registry must list this file and
 # the `release` environment as a trusted publisher of the package.
 name: Release
 on:
-  push:
-    tags: ["v*"]
+  release:
+    types: [published]
 
 permissions:
   contents: read
