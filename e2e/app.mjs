@@ -62,7 +62,13 @@ export async function setup(t, script, contents = "A=1\r\nB=secret2 # note\r\n")
       lsof.stdout.on("data", (d) => (text += d));
       lsof.on("close", () => done(text.split("\n").filter(Boolean)));
     });
-    for (const pid of pids) process.kill(Number(pid));
+    for (const pid of pids) {
+      try {
+        process.kill(Number(pid));
+      } catch (error) {
+        if (error.code !== "ESRCH") throw error; // It has already quit.
+      }
+    }
     await rm(dir, { recursive: true });
   });
   return { dir, file, run, read: () => readFile(file, "utf8") };

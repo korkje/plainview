@@ -65,6 +65,8 @@ export const save = (text: string, overwrite: string | null) => invoke<SaveResul
 export const accept = (version: string) => invoke<boolean>("accept", { version });
 /** Ends the request, if there is one, and closes the window. */
 export const finish = (cancelled: boolean) => invoke<void>("finish", { cancelled });
+/** Tells the app, so that quitting asks first. */
+export const setUnsaved = (unsaved: boolean) => invoke<void>("set_unsaved", { unsaved });
 export const keepOpen = () => invoke<void>("keep_open");
 
 interface Events {

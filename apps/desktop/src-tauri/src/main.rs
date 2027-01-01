@@ -1,6 +1,8 @@
 //! The desktop app: one process, one window per open file or folder.
 
 mod commands;
+#[cfg(target_os = "macos")]
+mod terminate;
 mod watch;
 
 use std::collections::HashMap;
@@ -31,6 +33,7 @@ struct Window {
     request: Option<String>,
     /// Whether the user changed a file they have since left.
     saved_earlier: bool,
+    unsaved: bool,
     /// Whether the page has loaded and can answer events.
     ready: bool,
 }
@@ -369,6 +372,8 @@ fn main() {
             std::thread::spawn(move || server.run(Arc::new(Windows(handle)), requests));
             let handle = app.handle().clone();
             std::thread::spawn(move || watch::open_files(handle));
+            #[cfg(target_os = "macos")]
+            terminate::protect(app.handle());
             if !background {
                 // Files opened from the system arrive just after the app starts.
                 let handle = app.handle().clone();

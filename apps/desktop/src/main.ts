@@ -37,7 +37,11 @@ let queue = Promise.resolve();
 /** A change on disk that arrived while busy. */
 let waiting: app.Document | null = null;
 
+let toldUnsaved = false;
+
 function render() {
+  const unsaved = current?.viewer?.dirty ?? false;
+  if (unsaved !== toldUnsaved) void app.setUnsaved((toldUnsaved = unsaved));
   const { viewer = null, env, exists, original, showChanges, preview } = current ?? ({} as Partial<OpenFile>);
   $("#path").textContent = current?.path ?? "";
   $("#path").title = current?.path ?? "";
@@ -143,7 +147,9 @@ function showDeleted(path: string, text: string | null) {
   main.replaceChildren();
   render();
   notify(text === null ? "This file was deleted." : "This file was deleted. Below is what it held in the last commit.");
-  if (text !== null) new Viewer({ parent: main, text, path }).wrap = settings.wrap;
+  // A deleted .env file holds secrets as much as any other.
+  const env = /(^|\/)\.env(\.[^/]*)?$/.test(path);
+  if (text !== null) new Viewer({ parent: main, text, path, env }).wrap = settings.wrap;
 }
 
 async function loadOriginal(file: OpenFile) {

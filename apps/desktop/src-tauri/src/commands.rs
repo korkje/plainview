@@ -17,7 +17,8 @@ type Result<T> = std::result::Result<T, String>;
 pub fn all() -> impl Fn(Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         start, open_file, image, save, accept, finish, keep_open, choose, list, index, find, search, changes,
-        committed, open_link
+        committed, open_link,
+        set_unsaved, terminate
     ]
 }
 
@@ -120,6 +121,18 @@ fn accept(window: WebviewWindow, state: State<Plainview>, version: String) -> Re
 fn finish(window: WebviewWindow, state: State<Plainview>, cancelled: bool) -> Result<()> {
     state.with(&window, |w| state.conclude(w, cancelled))?;
     window.destroy().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_unsaved(window: WebviewWindow, state: State<Plainview>, unsaved: bool) -> Result<()> {
+    state.with(&window, |w| w.unsaved = unsaved)
+}
+
+/// Lets a test quit as the Dock does.
+#[tauri::command]
+fn terminate() {
+    #[cfg(all(feature = "e2e", target_os = "macos"))]
+    crate::terminate::terminate();
 }
 
 #[tauri::command]

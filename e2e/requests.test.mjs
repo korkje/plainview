@@ -43,6 +43,17 @@ test("requests", options, async (t) => {
         else $("#cancel").click();`);
       assert.equal((await run(file, "--wait")).code, 10);
     }),
+    t.test("quitting from the Dock asks about unsaved changes", async (t) => {
+      const { file, run, read } = await setup(t, `
+        await type("mine"); window.__TAURI_INTERNALS__.invoke("terminate");
+        (await button("Save and close")).click();`);
+      assert.equal((await run(file, "--wait", "--focus", "A")).code, 0);
+      assert.equal(await read(), "A=mine\r\nB=secret2 # note\r\n");
+    }),
+    t.test("quitting with nothing unsaved ends the request", async (t) => {
+      const { file, run } = await setup(t, `window.__TAURI_INTERNALS__.invoke("terminate");`);
+      assert.equal((await run(file, "--wait")).code, 10);
+    }),
     t.test("cancelling", async (t) => {
       const { file, run } = await setup(t, `$("#cancel").click();`);
       assert.equal((await run(file, "--wait")).code, 11);
