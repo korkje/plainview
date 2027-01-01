@@ -46,6 +46,8 @@ export async function start(): Promise<Start> {
   await begun;
   return (await tryStart())!;
 }
+/** Call when listening to events. Gives true if the request was withdrawn by then. */
+export const ready = () => invoke<boolean>("ready");
 /** Opens a file in the folder. All other paths below are also relative to it. */
 export const openFile = (path: string) => invoke<FileView>("open_file", { path });
 export const image = () => invoke<ArrayBuffer>("image");

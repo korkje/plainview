@@ -96,6 +96,11 @@ impl Session {
         }
     }
 
+    /// Whether `poll` would read the file, given its stamp now.
+    pub fn is_outdated(&self, stamp: &file::Stamp) -> bool {
+        &self.stamp != stamp
+    }
+
     /// Returns the file's new contents the first time they are seen to differ.
     pub fn poll(&mut self) -> Result<Option<Document>, String> {
         let stamp = file::stamp(&self.path);
@@ -135,8 +140,7 @@ impl Session {
         }
         let bytes = text::decode(self.shown.as_deref().unwrap_or_default())?.encode(text);
         if disk.as_ref() != Some(&bytes) {
-            let unchanged = || file::read(&self.path).is_ok_and(|now| now == disk);
-            if !file::replace(&self.path, &bytes, unchanged)
+            if !file::replace(&self.path, &bytes, disk.as_deref())
                 .map_err(|e| format!("The file was not saved: {e}"))?
             {
                 let disk = file::read(&self.path).map_err(|e| e.to_string())?;

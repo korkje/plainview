@@ -129,3 +129,43 @@ fn reports_changes_since_the_last_commit() {
     assert_eq!(list(&inner), [("main.ts".into(), ChangeKind::Modified), ("new æ.ts".into(), ChangeKind::Added)]);
     assert!(inner.committed("main.ts").unwrap().starts_with("const a"));
 }
+
+#[test]
+fn temporary_files_stay_out_of_sight() {
+    let (dir, folder) = project();
+    write(dir.path(), "src/.plainview-Ab12.tmp", "needle\n");
+    write(dir.path(), "src/.plainview-Ab12.old", "needle\n");
+    write(dir.path(), "src/.plainview-notes", "");
+    let names: Vec<_> = folder.list("src").unwrap().into_iter().map(|e| e.name).collect();
+    assert_eq!(names, ["deep", ".plainview-notes", "main.ts"]);
+    folder.index();
+    assert_eq!(folder.find("plainview"), ["src/.plainview-notes"]);
+    assert!(folder.search("needle", 1).unwrap().unwrap().matches.iter().all(|m| !m.path.contains("plainview")));
+}
+
+#[test]
+fn a_project_cannot_make_git_run_its_programs() {
+    let (dir, folder) = project();
+    let marker = dir.path().join("marker");
+    let command = format!("touch '{}'; cat", marker.to_str().unwrap().replace('\\', "/"));
+    let git = |args: &[&str]| {
+        let status = Command::new("git").args(["-c", "user.name=a", "-c", "user.email=a@b"]).args(args).current_dir(dir.path()).status();
+        assert!(status.unwrap().success());
+    };
+    write(dir.path(), ".gitattributes", "*.ts filter=x=y\n*.md filter=plain\n");
+    git(&["init", "-q"]);
+    git(&["add", "."]);
+    git(&["commit", "-qm", "one"]);
+    write(dir.path(), "more", &format!("[filter \"plain\"]\n\tclean = \"{command}\"\n\trequired\n"));
+    git(&["config", "include.path", "../more"]);
+    git(&["config", "filter.x=y.clean", &command]);
+    write(dir.path(), "src/main.ts", "const a = 2;\nconst Needle = 2;\n");
+    write(dir.path(), "Readme.md", "Hello\n");
+    // Git itself would run them, or this test proves nothing.
+    let changes = folder.changes().unwrap();
+    assert!(!marker.exists());
+    assert!(changes.iter().any(|c| c.path == "src/main.ts" && c.kind == ChangeKind::Modified));
+    assert!(changes.iter().any(|c| c.path == "Readme.md" && c.kind == ChangeKind::Modified));
+    git(&["status", "--short"]);
+    assert!(marker.exists());
+}

@@ -1,8 +1,8 @@
 //! An open folder: its tree, file finder, text search and Git changes.
 //! Paths going in and out are relative to the root and use `/`.
 
-use std::collections::HashSet;
-use std::ffi::OsString;
+use std::collections::{HashMap, HashSet};
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -17,7 +17,7 @@ use nucleo_matcher::{Config, Matcher, Utf32Str};
 use serde::Serialize;
 
 use crate::env::is_env_file;
-use crate::platform;
+use crate::{file, platform};
 
 const MAX_FOUND: usize = 100;
 const MAX_MATCHES: usize = 1000;
@@ -65,6 +65,10 @@ pub enum ChangeKind {
     Deleted,
 }
 
+fn is_hidden(name: &OsStr) -> bool {
+    name == ".git" || file::is_temporary(name)
+}
+
 impl Folder {
     pub fn open(path: &Path) -> Result<Self, String> {
         let root = platform::canonical(path).map_err(|e| format!("Cannot open the folder: {e}"))?;
@@ -94,7 +98,7 @@ impl Folder {
     fn walk(&self, from: &Path) -> WalkBuilder {
         let mut walk = WalkBuilder::new(from);
         // Hidden files matter when reading a project, but Git's own do not.
-        walk.hidden(false).require_git(false).filter_entry(|e| e.file_name() != ".git");
+        walk.hidden(false).require_git(false).filter_entry(|e| !is_hidden(e.file_name()));
         walk
     }
 
@@ -112,7 +116,7 @@ impl Folder {
         let mut entries: Vec<Entry> = fs::read_dir(&folder)
             .map_err(|e| format!("Cannot read the folder: {e}"))?
             .flatten()
-            .filter(|e| e.file_name() != ".git" && e.file_name() != ".DS_Store")
+            .filter(|e| !is_hidden(&e.file_name()) && e.file_name() != ".DS_Store")
             .filter_map(|e| {
                 let kind = e.file_type().ok()?;
                 Some(Entry {
@@ -232,11 +236,21 @@ impl Folder {
     }
 
     fn git(&self, args: &[&str]) -> Option<Vec<u8>> {
+        self.git_with(args, &[])
+    }
+
+    fn git_with(&self, args: &[&str], settings: &[(String, String)]) -> Option<Vec<u8>> {
         // A project's own settings must not be able to start programs here,
         // and looking must not take locks that get in the way of an agent.
         let mut git = Command::new("git");
         platform::quiet(&mut git);
+        // Not as arguments, where a name with "=" in it would mean something else.
+        git.env("GIT_CONFIG_COUNT", settings.len().to_string());
+        for (i, (key, value)) in settings.iter().enumerate() {
+            git.env(format!("GIT_CONFIG_KEY_{i}"), key).env(format!("GIT_CONFIG_VALUE_{i}"), value);
+        }
         let output = git
+            .env("GIT_NO_LAZY_FETCH", "1")
             .args(["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false"])
             .args(args)
             .current_dir(&self.root)
@@ -247,17 +261,47 @@ impl Folder {
         output.status.success().then_some(output.stdout)
     }
 
+    /// Settings that undo the filters that the project itself defines. Git would
+    /// run them to compare files. Filters that the user has set up still work.
+    fn without_own_filters(&self) -> Vec<(String, String)> {
+        let found = self.git(&["config", "--includes", "--show-scope", "-z", "--get-regexp", r"^filter\."]);
+        let found = String::from_utf8_lossy(&found.unwrap_or_default()).into_owned();
+        let mut parts = found.split('\0');
+        let (mut own, mut users) = (Vec::new(), HashMap::new());
+        while let (Some(scope), Some(setting)) = (parts.next(), parts.next()) {
+            let (key, value) = setting.split_once('\n').unwrap_or((setting, "true"));
+            if matches!(scope, "local" | "worktree") {
+                own.push(key);
+            } else {
+                users.insert(key, value);
+            }
+        }
+        own.sort_unstable();
+        own.dedup();
+        let value = |key: &str| match users.get(key) {
+            Some(value) => value,
+            None if key.ends_with(".required") => "false",
+            None => "",
+        };
+        own.into_iter().map(|key| (key.to_string(), value(key).to_string())).collect()
+    }
+
     /// What changed since the last commit. `None` outside a Git repository.
     pub fn changes(&self) -> Option<Vec<Change>> {
         let prefix = String::from_utf8(self.git(&["rev-parse", "--show-prefix"])?).ok()?;
         let prefix = prefix.trim_end_matches('\n');
-        let status = self.git(&["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--", "."])?;
+        // Looking into submodules would use their settings, filters included.
+        let args = ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=dirty", "--no-renames"];
+        let status = self.git_with(&args, &self.without_own_filters())?;
         let mut changes = Vec::new();
         for item in status.split(|b| *b == 0) {
             let Some((code, path)) = std::str::from_utf8(item).ok().and_then(|i| i.split_at_checked(3)) else {
                 continue;
             };
             let Some(path) = path.strip_prefix(prefix) else { continue };
+            if Path::new(path).file_name().is_some_and(file::is_temporary) {
+                continue;
+            }
             let kind = if self.root.join(path).symlink_metadata().is_err() {
                 ChangeKind::Deleted
             } else if code.starts_with(['?', 'A']) {

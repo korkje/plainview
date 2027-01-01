@@ -78,10 +78,11 @@ pub fn copy_metadata(from: &File, temp: &NamedTempFile) -> io::Result<()> {
 }
 
 /// Puts the temporary file in the place of an existing one. `ReplaceFileW` gives
-/// it the old file's permissions, attributes and other streams.
-pub fn swap(temp: TempPath, path: &Path) -> io::Result<()> {
+/// it the old file's permissions, attributes and other streams. Returns the file
+/// that was there.
+pub fn swap(temp: TempPath, path: &Path) -> io::Result<Option<TempPath>> {
     // If Windows fails halfway, the old file survives under this name.
-    let backup = temp.with_extension("old");
+    let backup = temp.with_extension(if temp.extension() == Some(OsStr::new("old")) { "tmp" } else { "old" });
     let (new, old, aside) = (wide(temp.as_os_str()), wide(path.as_os_str()), wide(backup.as_os_str()));
     // Safety: the paths end with a zero, and the last two arguments are reserved.
     let replaced = check(unsafe { ReplaceFileW(old.as_ptr(), new.as_ptr(), aside.as_ptr(), 0, null(), null()) });
@@ -91,9 +92,7 @@ pub fn swap(temp: TempPath, path: &Path) -> io::Result<()> {
         }
         return Err(explain(error));
     }
-    // The file is saved, so failing to clean up is not a failure to save.
-    let _ = fs::remove_file(backup);
-    Ok(())
+    TempPath::try_from_path(backup).map(Some)
 }
 
 /// Says in plain words why a file could not be written.

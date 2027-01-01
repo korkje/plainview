@@ -6,6 +6,8 @@ const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.qu
 const main = $("main");
 
 interface OpenFile {
+  /** Where a link leads, if the file is not where its path says. */
+  real: string | null;
   /** Relative to the folder if one is open, and otherwise complete. */
   path: string;
   env: boolean;
@@ -59,7 +61,7 @@ const nameStart = (path: string) => Math.max(path.lastIndexOf("/"), isWindows ? 
 const baseName = (path: string) => path.slice(nameStart(path));
 
 /** Shows the name first and foremost, and the folders around it quietly. */
-function showPath(path: string) {
+function showPath({ path, real }: { path: string; real: string | null }) {
   // A request says which file it is about, in full.
   const at = nameStart(path);
   const folders = document.createElement("span");
@@ -68,6 +70,11 @@ function showPath(path: string) {
   name.textContent = path.slice(at);
   $("#path").replaceChildren(folders, name);
   $("#path").title = path;
+  if (!real) return;
+  const target = document.createElement("span");
+  target.textContent = `\u00a0→ ${real}`;
+  $("#path").append(target);
+  $("#path").title += ` → ${real}`;
 }
 
 let offered = "";
@@ -89,7 +96,7 @@ function render() {
   const unsaved = current?.viewer?.dirty ?? false;
   if (unsaved !== toldUnsaved) void app.setUnsaved((toldUnsaved = unsaved));
   const { viewer = null, env, exists, original, showChanges, preview } = current ?? ({} as Partial<OpenFile>);
-  showPath(current?.path ?? "");
+  showPath(current ?? { path: "", real: null });
   // Labels stay the same, so that nothing moves when a button is used.
   $("#edit").hidden = !viewer;
   press("#edit", viewer?.editing ?? false);
@@ -139,6 +146,7 @@ function show(file: app.FileView, path: string, line?: number | null) {
   const opened: OpenFile = {
     path, env: file.env, exists: file.document?.exists ?? true, viewer: null, original: null,
     showChanges: tree?.onlyChanged ?? false, preview: null,
+    real: folder === null || file.path === `${folder.replace(/\/$/, "")}/${path}` ? null : file.path,
   };
   current = opened;
   if (file.document) {
@@ -199,7 +207,7 @@ function go(from: Place[], to: Place[]) {
 /** Shows the text a deleted file had in the last commit. */
 function showDeleted(path: string, text: string | null) {
   current?.viewer?.destroy();
-  current = { path, env: false, exists: false, viewer: null, original: null, showChanges: false, preview: null };
+  current = { path, env: false, exists: false, viewer: null, original: null, showChanges: false, preview: null, real: null };
   main.replaceChildren();
   render();
   notify(text === null ? "This file was deleted." : "This file was deleted. Below is what it held in the last commit.");
@@ -649,15 +657,17 @@ await app.on("disk", (disk) => {
   if (busy) waiting = disk;
   else void exclusively(() => diskChanged(disk));
 });
-await app.on("withdrawn", () => {
+const withdrawn = () => {
   if (!current?.viewer?.dirty && !busy) return void app.finish(true);
   isRequest = false;
   notify("The request was withdrawn. Your unsaved changes are still here.");
   render();
-});
+};
+await app.on("withdrawn", withdrawn);
 if (tree) {
   await app.on("folders", ({ folders }) => void tree.refresh(folders));
   await app.on("changed", () => void refreshChanges());
   window.addEventListener("focus", () => void refreshChanges());
 }
+if (await app.ready()) withdrawn();
 document.documentElement.dataset.ready = "";

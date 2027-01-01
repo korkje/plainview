@@ -12,7 +12,7 @@ use crate::requests::{Requests, Status};
 
 pub trait App: Send + Sync + 'static {
     fn open(&self, open: Open, request: Option<String>) -> Result<(), String>;
-    /// A request was cancelled from the command line.
+    /// A request is cancelled from the command line. Ends it, if its window is open.
     fn withdrawn(&self, id: &str);
     /// The app was started again, from the system, with these files or none.
     fn launched(&self, _paths: Vec<PathBuf>) {}
@@ -98,9 +98,9 @@ fn run(command: Command, app: &dyn App, requests: &Requests) -> Reply {
             found(&id, requests.wait(&id, timeout.map(Duration::from_secs)))
         }
         Command::Cancel { id } => {
-            if requests.finish(&id, Status::Cancelled, None) {
-                app.withdrawn(&id);
-            }
+            // The window knows what was saved before this, so it goes first.
+            app.withdrawn(&id);
+            requests.finish(&id, Status::Cancelled, None);
             found(&id, requests.get(&id))
         }
     }

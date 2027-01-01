@@ -17,7 +17,7 @@ type Result<T> = std::result::Result<T, String>;
 
 pub fn all() -> impl Fn(Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
-        start, open_file, image, save, accept, finish, keep_open, choose, list, index, find, search, changes,
+        start, ready, open_file, image, save, accept, finish, keep_open, choose, list, index, find, search, changes,
         committed, open_link,
         set_unsaved, crate::menu::set_menu, crate::menu::show_menu, terminate, press, window_buttons
     ]
@@ -42,7 +42,8 @@ struct FileView {
 }
 
 fn shown(path: &std::path::Path) -> String {
-    plain(&platform::slashed(path)).replace('\n', " ")
+    // Visible, because a name that looks like another is worse than an ugly one.
+    platform::slashed(path).chars().map(|c| if c == '\n' || plain(c.encode_utf8(&mut [0; 4])).is_empty() { '\u{fffd}' } else { c }).collect()
 }
 
 impl File {
@@ -72,7 +73,6 @@ fn session<T>(
 fn start(app: AppHandle, window: WebviewWindow, state: State<Plainview>) -> Option<Start> {
     let mut windows = state.windows();
     windows.get_mut(window.label()).map(|w| {
-        w.ready = true;
         if let (Some(folder), None) = (&w.folder, &w.watcher) {
             w.watcher = watch::Watcher::start(app, window.label().into(), folder.clone());
         }
@@ -84,6 +84,16 @@ fn start(app: AppHandle, window: WebviewWindow, state: State<Plainview>) -> Opti
             message: w.open.message.as_deref().map(|m| plain(m).chars().take(500).collect()),
             request: w.request.is_some(),
         }
+    })
+}
+
+/// The page now answers events. Returns whether the request was withdrawn before
+/// it could.
+#[tauri::command]
+fn ready(window: WebviewWindow, state: State<Plainview>) -> Result<bool> {
+    state.with(&window, |w| {
+        w.ready = true;
+        w.withdrawn
     })
 }
 

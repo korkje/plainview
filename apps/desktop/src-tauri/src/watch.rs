@@ -8,7 +8,7 @@ use std::time::Duration;
 use ignore::gitignore::Gitignore;
 use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 use plainview_core::folder::Folder;
-use plainview_core::platform;
+use plainview_core::{file, platform};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -19,8 +19,20 @@ use crate::Plainview;
 pub fn open_files(app: AppHandle) {
     loop {
         std::thread::sleep(Duration::from_millis(300));
-        for (label, window) in app.state::<Plainview>().windows().iter_mut().filter(|(_, w)| w.ready) {
-            if let Some(Ok(Some(document))) = window.file.session().map(|s| s.poll()) {
+        let state = app.state::<Plainview>();
+        let open: Vec<_> = state
+            .windows()
+            .iter_mut()
+            .filter(|(_, w)| w.ready)
+            .filter_map(|(label, w)| Some((label.clone(), w.file.session()?.path().to_owned())))
+            .collect();
+        for (label, path) in open {
+            // A disk that does not answer must not hold up the other windows.
+            let stamp = file::stamp(&path);
+            let mut windows = state.windows();
+            let session = windows.get_mut(&label).and_then(|w| w.file.session());
+            let Some(session) = session.filter(|s| s.path() == path && s.is_outdated(&stamp)) else { continue };
+            if let Ok(Some(document)) = session.poll() {
                 let _ = app.emit_to(label.as_str(), "disk", document);
             }
         }
@@ -58,7 +70,7 @@ impl Watcher {
                 let mut changed = Changed::default();
                 let mut relevant = false;
                 for event in std::iter::once(first).chain(events.try_iter()).flatten() {
-                    for path in &event.paths {
+                    for path in event.paths.iter().filter(|p| !p.file_name().is_some_and(file::is_temporary)) {
                         relevant |= is_relevant(folder.root(), path, &ignored);
                         if !event.kind.is_access()
                             && let Some(parent) = path.parent().and_then(|p| p.strip_prefix(folder.root()).ok())

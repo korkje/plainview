@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile, rm } from "node:fs/promises";
+import { readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { MOD, project, setup } from "./app.mjs";
@@ -67,6 +67,17 @@ test("folders", { concurrency: 4, timeout: 30_000 }, async (t) => {
         await until(() => $("#changed").textContent === "Changed 1");
         $("#changed").click(); (await row("other.ts")).click(); await showing("const other = 2"); done();`,
         ({ root }) => rm(join(root, "src/other.ts")));
+      assert.equal((await waiting).code, 10);
+    }),
+    // Making links takes special rights on Windows.
+    t.test("a link out of the folder says where it leads", { skip: process.platform === "win32" }, async (t) => {
+      const { waiting } = await open(t, `
+        (await row("link.txt")).click(); await showing("outside");
+        if (/^link\\.txt\\s→ \\/.*\\/target\\.txt$/.test($("#path").textContent)) done();`,
+        async ({ root }) => {
+          await writeFile(join(root, "../target.txt"), "outside\n");
+          await symlink("../target.txt", join(root, "link.txt"));
+        });
       assert.equal((await waiting).code, 10);
     }),
     t.test("Markdown is rendered safely, and its links work", async (t) => {

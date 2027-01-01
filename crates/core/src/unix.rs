@@ -1,7 +1,9 @@
 //! What differs between systems: this is macOS and Linux. See `windows.rs`.
 
+use std::ffi::CString;
 use std::fs::{self, File, Metadata, Permissions};
 use std::io;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, fchown};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -80,9 +82,24 @@ pub fn copy_metadata(from: &File, temp: &NamedTempFile) -> io::Result<()> {
     to.set_permissions(old.permissions())
 }
 
-/// Puts the temporary file in the place of an existing one, in one step.
-pub fn swap(temp: TempPath, path: &Path) -> io::Result<()> {
-    Ok(temp.persist(path)?)
+/// Puts the temporary file in the place of an existing one, in one step. Returns
+/// the file that was there, unless the file system cannot exchange files.
+pub fn swap(temp: TempPath, path: &Path) -> io::Result<Option<TempPath>> {
+    let (from, to) = (CString::new(temp.as_os_str().as_bytes())?, CString::new(path.as_os_str().as_bytes())?);
+    // Safety: both paths end with a zero and outlive the call.
+    #[cfg(target_os = "macos")]
+    let status = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_SWAP) };
+    // Called by number, because not every C library has a function for it.
+    #[cfg(target_os = "linux")]
+    let status = unsafe {
+        let here = libc::AT_FDCWD;
+        libc::syscall(libc::SYS_renameat2, here, from.as_ptr(), here, to.as_ptr(), libc::RENAME_EXCHANGE)
+    };
+    if status == 0 {
+        return Ok(Some(temp));
+    }
+    temp.persist(path)?;
+    Ok(None)
 }
 
 /// Says in plain words why a file could not be written, where the system does not.

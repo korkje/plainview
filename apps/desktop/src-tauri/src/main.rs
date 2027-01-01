@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use plainview_core::env::is_env_file;
 use plainview_core::folder::Folder;
 use plainview_core::protocol::{self, Command, Open};
 use plainview_core::requests::{Requests, Status};
@@ -39,7 +40,9 @@ struct Window {
     unsaved: bool,
     /// What the menu bar offers while this window is in front.
     menu: menu::Titles,
-    /// Whether the page has loaded and can answer events.
+    /// Whether the request was cancelled from the command line.
+    withdrawn: bool,
+    /// Whether the page can answer events.
     ready: bool,
 }
 
@@ -54,7 +57,11 @@ enum File {
 impl File {
     fn open(path: &Path) -> Result<Self, String> {
         if is_image(path) && path.is_file() {
-            return Ok(File::Image(platform::canonical(path).map_err(|e| e.to_string())?));
+            let real = platform::canonical(path).map_err(|e| e.to_string())?;
+            // Something like `.env.png` may well hold secrets.
+            if !is_env_file(path) && !is_env_file(&real) {
+                return Ok(File::Image(real));
+            }
         }
         Session::open(path).map(|session| File::Text(Box::new(session)))
     }
@@ -293,7 +300,8 @@ impl server::App for Windows {
         let state = self.0.state::<Plainview>();
         let mut windows = state.windows();
         if let Some((label, window)) = windows.iter_mut().find(|(_, w)| w.request.as_deref() == Some(id)) {
-            window.request = None;
+            state.conclude(window, true);
+            window.withdrawn = true;
             let _ = self.0.emit_to(label.as_str(), "withdrawn", ());
         }
     }

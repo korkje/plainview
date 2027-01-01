@@ -80,6 +80,13 @@ test("requests", options, async (t) => {
       assert.equal((await run("cancel", result.id)).code, 0);
       assert.equal((await run("wait", result.id)).code, 11);
     }),
+    t.test("withdrawing still tells what was saved", async (t) => {
+      const { file, run, read } = await setup(t, `await type("x"); key("s", { ${MOD}: true });`);
+      const { result } = await run(file, "--detach", "--focus", "A");
+      while (!(await read()).startsWith("A=x")) await new Promise((r) => setTimeout(r, 100));
+      await run("cancel", result.id);
+      assert.deepEqual((await run("wait", result.id)).result.changed, ["A"]);
+    }),
     t.test("a change on disk while editing asks first", async (t) => {
       const { file, run, read } = await setup(t, `
         await type("mine");
