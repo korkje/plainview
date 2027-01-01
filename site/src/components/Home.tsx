@@ -45,10 +45,10 @@ export function Home() {
             Open a file, review a change or fix a value in a small, fast code viewer. Your agent can open it for you.
           </Text>
           <Flex gap="3" mt="5" wrap="wrap">
-            <Button size="3" asChild><a href="/docs/getting-started/">Get started</a></Button>
-            <Button size="3" variant="outline" color="gray" highContrast asChild><a href={REPO}>View on GitHub</a></Button>
+            <Button size="3" asChild><a href={`${REPO}/releases/latest`}>Download</a></Button>
+            <Button size="3" variant="outline" color="gray" highContrast asChild><a href="/docs/getting-started/">Get started</a></Button>
           </Flex>
-          <Text as="p" size="2" color="gray" mt="4">For macOS, Windows and Linux. No downloads yet, so you build it yourself.</Text>
+          <Text as="p" size="2" color="gray" mt="4">For macOS, Windows and Linux. Free and open source.</Text>
         </Section>
         <Shot eager name="code" height={400} narrow={440} alt="plainview with a file tree on the left and a TypeScript file on the right" />
 

@@ -1,25 +1,18 @@
 # Get started
 
-plainview is in early development. It runs on macOS, Windows and Linux, but only macOS is used daily so far. There are no downloads yet, so for now you build it yourself.
+plainview is in early development. It runs on macOS, Windows and Linux, but only macOS is used daily so far.
 
-## Build and install
+## Install
 
-You need [Rust](https://rustup.rs), [Node](https://nodejs.org) 22 or newer and [pnpm](https://pnpm.io). On Windows and Linux, also install [what Tauri needs](https://v2.tauri.app/start/prerequisites/).
+[Download the newest version](https://github.com/korkje/plainview/releases/latest).
 
-```sh
-git clone https://github.com/korkje/plainview
-cd plainview
-pnpm install
-pnpm build
-```
+**macOS:** open the `.dmg` file and drag Plainview to your Applications folder. Open it and choose **Install Terminal Command**, which is also in the Plainview menu as **Install Command**. It needs macOS 14.5 or newer.
 
-**macOS:** move `target/release/bundle/macos/Plainview.app` to your Applications folder and open it. Then choose **Install Terminal Command**, which is also in the Plainview menu as **Install Command**.
+**Windows:** run the `.exe` file. It adds the `plainview` command too. It is not signed yet, so Windows may warn you about it: choose **More info** and then **Run anyway**.
 
-**Windows:** run the installer in `target\release\bundle\nsis`. It adds the `plainview` command too.
+**Linux:** install the `.deb` or `.rpm` file, which includes the command.
 
-**Linux:** install the package in `target/release/bundle/deb` or `target/release/bundle/rpm`, which includes the command.
-
-> The `plainview` packages on npm and crates.io do not include the app. Until there is a release, build from source.
+> The `plainview` packages on npm and crates.io do not include the app.
 
 ## The short name
 
@@ -36,6 +29,17 @@ plainview src/app.ts:42   # a file, at a line
 ```
 
 You can also drop files and folders on a plainview window, or use **File → Open Folder**.
+
+## Build it yourself
+
+You need [Rust](https://rustup.rs), [Node](https://nodejs.org) 22 or newer and [pnpm](https://pnpm.io). On Windows and Linux, also install [what Tauri needs](https://v2.tauri.app/start/prerequisites/).
+
+```sh
+git clone https://github.com/korkje/plainview
+cd plainview
+pnpm install
+pnpm build    # puts an app or installer in target/release/bundle
+```
 
 ## Next
 

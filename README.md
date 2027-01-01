@@ -4,7 +4,11 @@ A small desktop app for looking at code. [Website and docs](https://plainview.ol
 
 Open a file, read it, change a value when you need to. Agents can open it for you and find out what you did.
 
-**Early days.** It runs on macOS, Windows and Linux, but only macOS is used daily so far, and there are no downloads yet. [SPEC.md](SPEC.md) describes where this is going.
+**Early days.** It runs on macOS, Windows and Linux, but only macOS is used daily so far. [SPEC.md](SPEC.md) describes where this is going.
+
+## Install
+
+[Download it](https://github.com/korkje/plainview/releases/latest) for macOS, Windows or Linux. [Get started](https://plainview.ola.dev/docs/getting-started/) has the details for each system.
 
 ## Look at code
 
@@ -57,8 +61,6 @@ You need Rust, Node and pnpm.
 pnpm install
 pnpm build    # makes an app or installer in target/release/bundle
 ```
-
-[Get started](https://plainview.ola.dev/docs/getting-started/) says how to install it on each system.
 
 ## Test
 
