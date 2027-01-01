@@ -1,3 +1,5 @@
+import { isCommand, isWindows } from "./platform";
+
 export interface Choice<T> {
   label: string;
   value: T;
@@ -24,11 +26,12 @@ export function ask<T>(title: string, body: string | Node, choices: Choice<T>[],
       button.autofocus = i === 0;
       button.className = i === 0 ? "primary" : destructive ? "filled destructive" : "filled";
       button.onclick = () => finish(value);
-      // The main choice sits at the end, where the system puts it.
-      buttons.prepend(button);
+      // The main choice comes first on Windows, and last elsewhere.
+      if (isWindows) buttons.append(button);
+      else buttons.prepend(button);
     });
     dialog.onkeydown = (event) => {
-      if (event.metaKey && event.key === ".") finish(escape);
+      if (isCommand(event) && event.key === ".") finish(escape);
     };
     dialog.oncancel = (event) => {
       event.preventDefault();

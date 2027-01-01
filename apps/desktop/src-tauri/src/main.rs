@@ -328,7 +328,6 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Plainview::default())
         .manage(menu::Commands::default())
-        .menu(menu::build)
         .on_menu_event(|app, event| menu::chosen(app, event.id().as_ref()))
         .invoke_handler(commands::all())
         .on_window_event(|window, event| {
@@ -351,6 +350,7 @@ fn main() {
             }
         })
         .setup(move |app| {
+            menu::set(app.handle())?;
             let handle = app.handle().clone();
             let requests = app.state::<Plainview>().requests.clone();
             std::thread::spawn(move || server.run(Arc::new(Windows(handle)), requests));

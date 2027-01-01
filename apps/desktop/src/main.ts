@@ -1,4 +1,4 @@
-import { ask, loadMarkdown, openPalette, Tree, Viewer, type Change, type Item } from "@plainview/viewer";
+import { ask, isCommand, isMac, isWindows, loadMarkdown, openPalette, shortcut, Tree, Viewer, type Change, type Item } from "@plainview/viewer";
 import * as app from "./app";
 import { settings } from "./settings";
 
@@ -22,6 +22,13 @@ interface Place {
   path: string;
   line?: number;
 }
+
+document.documentElement.toggleAttribute("data-mac", isMac);
+$("#save").title = `Save (${shortcut("S")})`;
+$("#done").title = shortcut(isMac ? "↩" : "Enter");
+if (isWindows) $("#done").after($("#cancel"));
+$("#more").hidden = isMac;
+$("#more").onclick = () => void app.showMenu();
 
 // On macOS the page draws the title bar, around the system's own buttons.
 void app.windowButtons().then((place) => {
@@ -47,11 +54,13 @@ let waiting: app.Document | null = null;
 
 const press = (button: string, pressed: boolean) => $(button).setAttribute("aria-pressed", String(pressed));
 
-const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+/** Where the name of the file begins. */
+const nameStart = (path: string) => Math.max(path.lastIndexOf("/"), isWindows ? path.lastIndexOf("\\") : -1) + 1;
+const baseName = (path: string) => path.slice(nameStart(path));
 
 /** Shows the name first and foremost, and the folders around it quietly. */
 function showPath(path: string) {
-  const at = path.lastIndexOf("/") + 1;
+  const at = nameStart(path);
   const folders = document.createElement("span");
   folders.textContent = path.slice(0, at);
   const name = document.createElement("b");
@@ -486,6 +495,9 @@ main.addEventListener("click", followLink);
 
 /** Everything there is to do here: its name now, or null when it cannot be done, and how. */
 const commands: Record<string, [title: () => string | null, run: () => void]> = {
+  openFile: [() => "Open File…", () => void app.choose(false)],
+  openFolder: [() => "Open Folder…", () => void app.choose(true)],
+  close: [() => "Close", () => void close(false)],
   save: [() => current?.viewer ? "Save" : null, saveNow],
   finish: [() => isRequest ? "Finish Request" : null, done],
   cancel: [() => isRequest ? "Cancel Request" : null, cancel],
@@ -510,8 +522,9 @@ const commands: Record<string, [title: () => string | null, run: () => void]> = 
   searchFolder: [() => tree ? "Search in Folder…" : null, searchFolder],
 };
 
-/** The menu bar has these too, but it is only asked about keys the page leaves alone. */
+/** The menu bar on macOS has these too, but it only gets the keys that the page leaves alone. */
 const shortcuts: Record<string, string> = {
+  o: "openFile", O: "openFolder", w: "close", ...(!isMac && { b: "sidebar" }),
   s: "save", Enter: "finish", C: "copyReference", f: "find", "0": "actualSize", "=": "zoomIn", "+": "zoomIn",
   "-": "zoomOut", "[": "back", "]": "forward", p: "findFile", F: "searchFolder",
 };
@@ -532,16 +545,21 @@ function history(command: "undo" | "redo") {
 window.addEventListener("keydown", (event) => {
   if (document.querySelector("dialog")) return;
   const typing = (event.target as Element).closest("input, [contenteditable=true]");
-  if (event.metaKey || event.ctrlKey) {
-    const command = shortcuts[event.shiftKey && event.key.length === 1 ? event.key.toUpperCase() : event.key];
-    if (!command || event.altKey || (event.metaKey && event.ctrlKey)) return;
+  if (isCommand(event)) {
+    // Caps Lock changes the letter too, so go by Shift.
+    const key = event.key.length > 1 ? event.key : event.shiftKey ? event.key.toUpperCase() : event.key.toLowerCase();
+    const command = shortcuts[key];
+    if (!command) return;
     event.preventDefault();
     event.stopPropagation();
     run(command);
+  } else if (!isMac && event.altKey && /^Arrow(Left|Right)$/.test(event.key)) {
+    event.preventDefault();
+    run(event.key === "ArrowLeft" ? "back" : "forward");
   } else if (event.altKey && event.code === "KeyZ") {
     event.preventDefault();
     settings.wrap = !settings.wrap;
-  } else if (event.key === "e" && !typing && !event.altKey) {
+  } else if (event.key === "e" && !typing && !event.altKey && !event.ctrlKey && !event.metaKey) {
     event.preventDefault();
     void startEditing();
   } else if (event.key === "Escape" && !event.defaultPrevented && current?.viewer) {
@@ -565,7 +583,7 @@ if (begin.file) {
   void refreshChanges();
   const hint = document.createElement("p");
   hint.className = "hint";
-  for (const [keys, what] of [["⌘P", "Find File"], ["⇧⌘F", "Search in Folder"]]) {
+  for (const [keys, what] of [[shortcut("P"), "Find File"], [shortcut("F", true), "Search in Folder"]]) {
     const line = document.createElement("span");
     line.append(Object.assign(document.createElement("kbd"), { textContent: keys }), what!);
     hint.append(line);

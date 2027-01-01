@@ -18,7 +18,7 @@ pub fn all() -> impl Fn(Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         start, open_file, image, save, accept, finish, keep_open, choose, list, index, find, search, changes,
         committed, open_link,
-        set_unsaved, crate::menu::set_menu, terminate, press, window_buttons
+        set_unsaved, crate::menu::set_menu, crate::menu::show_menu, terminate, press, window_buttons
     ]
 }
 

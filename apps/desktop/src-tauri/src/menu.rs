@@ -1,5 +1,6 @@
-//! The menu bar. It belongs to the whole app, but most of its commands act on
-//! the window in front, so that window's page says which ones it can do now.
+//! The menu: a menu bar on macOS, and behind a button elsewhere. It belongs to the
+//! whole app, but most of its commands act on the window in front, so that
+//! window's page says which ones it can do now.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -23,9 +24,29 @@ pub struct Commands {
     items: Mutex<HashMap<&'static str, Command>>,
     /// The label of the window in front.
     front: Mutex<String>,
+    /// Shown by `show_menu`. Empty on macOS.
+    popup: Mutex<Option<Menu<Wry>>>,
 }
 
-pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+/// Call once, when the app starts.
+pub fn set(app: &AppHandle) -> tauri::Result<()> {
+    let menu = build(app)?;
+    if cfg!(target_os = "macos") {
+        app.set_menu(menu)?;
+    } else {
+        *lock(&app.state::<Commands>().popup) = Some(menu);
+    }
+    Ok(())
+}
+
+/// Opens the menu at the pointer.
+#[tauri::command]
+pub fn show_menu(window: WebviewWindow, commands: State<Commands>) -> Result<(), String> {
+    let menu = lock(&commands.popup).clone();
+    menu.map_or(Ok(()), |menu| window.popup_menu(&menu)).map_err(|e| e.to_string())
+}
+
+fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let mut commands = HashMap::new();
     let mut command = |id: &'static str, title: &str, keys: Option<&str>| -> tauri::Result<MenuItem<Wry>> {
         let item = MenuItem::with_id(app, id, title, false, keys)?;
@@ -34,6 +55,9 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     };
     let item = |id, title, keys| MenuItem::with_id(app, id, title, true, keys);
 
+    // The system's own Quit item would skip the unsaved-changes question.
+    let quit = item("quit", "Quit Plainview", Some("CmdOrCtrl+Q"))?;
+    #[cfg(target_os = "macos")]
     let main = SubmenuBuilder::new(app, "Plainview")
         .about(Some(AboutMetadata::default()))
         .separator()
@@ -43,8 +67,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .hide_others()
         .show_all()
         .separator()
-        // The system's own Quit item would skip the unsaved-changes question.
-        .item(&item("quit", "Quit Plainview", Some("CmdOrCtrl+Q"))?)
+        .item(&quit)
         .build()?;
     let file = SubmenuBuilder::new(app, "File")
         .item(&item("open-file", "Open File…", Some("CmdOrCtrl+O"))?)
@@ -76,7 +99,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&command("edit", "Edit File", None)?)
         .build()?;
     let view = SubmenuBuilder::new(app, "View")
-        .item(&command("sidebar", "Hide Sidebar", Some("Ctrl+Cmd+S"))?)
+        .item(&command("sidebar", "Hide Sidebar", Some(if cfg!(target_os = "macos") { "Ctrl+Cmd+S" } else { "Ctrl+B" }))?)
         .separator()
         .item(&command("changes", "Show Changes", None)?)
         .item(&command("preview", "Show Preview", None)?)
@@ -90,23 +113,29 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .fullscreen()
         .build()?;
     let go = SubmenuBuilder::new(app, "Go")
-        .item(&command("back", "Back", Some("CmdOrCtrl+["))?)
-        .item(&command("forward", "Forward", Some("CmdOrCtrl+]"))?)
+        .item(&command("back", "Back", Some(if cfg!(target_os = "macos") { "Cmd+[" } else { "Alt+Left" }))?)
+        .item(&command("forward", "Forward", Some(if cfg!(target_os = "macos") { "Cmd+]" } else { "Alt+Right" }))?)
         .separator()
         .item(&command("findFile", "Find File…", Some("CmdOrCtrl+P"))?)
         .item(&command("searchFolder", "Search in Folder…", Some("CmdOrCtrl+Shift+F"))?)
         .build()?;
-    let window =
-        SubmenuBuilder::new(app, "Window").minimize().maximize().separator().bring_all_to_front().build()?;
-    let help = SubmenuBuilder::new(app, "Help").item(&item("help", "Plainview Help", None::<&str>)?).build()?;
+    let help = SubmenuBuilder::new(app, "Help").item(&item("help", "Plainview Help", None::<&str>)?);
+    *lock(&app.state::<Commands>().items) = commands;
     #[cfg(target_os = "macos")]
     {
+        let window =
+            SubmenuBuilder::new(app, "Window").minimize().maximize().separator().bring_all_to_front().build()?;
+        let help = help.build()?;
         // The system adds the list of windows, and a search for commands.
         window.set_as_windows_menu_for_nsapp()?;
         help.set_as_help_menu_for_nsapp()?;
+        MenuBuilder::new(app).items(&[&main, &file, &edit, &view, &go, &window, &help]).build()
     }
-    *lock(&app.state::<Commands>().items) = commands;
-    MenuBuilder::new(app).items(&[&main, &file, &edit, &view, &go, &window, &help]).build()
+    #[cfg(not(target_os = "macos"))]
+    {
+        let help = help.about(Some(AboutMetadata::default())).build()?;
+        MenuBuilder::new(app).items(&[&file, &edit, &view, &go, &help]).separator().item(&quit).build()
+    }
 }
 
 pub fn chosen(app: &AppHandle, id: &str) {
