@@ -77,6 +77,65 @@ pub fn terminate() {
     }
 }
 
+/// The texts and buttons of the dialog on this window. Clicks the one called `press`.
+#[cfg(feature = "e2e")]
+pub fn sheet(window: &WebviewWindow, press: Option<&str>) -> Vec<String> {
+    unsafe fn walk(view: *mut AnyObject, press: Option<&str>, found: &mut Vec<String>) {
+        // Safety: standard calls on views that are alive, made on the main thread.
+        unsafe {
+            let is = |class: &AnyClass| -> bool { msg_send![view, isKindOfClass: class] };
+            let text: *mut AnyObject = if is(class!(NSButton)) {
+                msg_send![view, title]
+            } else if is(class!(NSTextField)) {
+                msg_send![view, stringValue]
+            } else {
+                std::ptr::null_mut()
+            };
+            if !text.is_null() {
+                let text: *const std::ffi::c_char = msg_send![text, UTF8String];
+                let text = CStr::from_ptr(text).to_string_lossy().into_owned();
+                if press == Some(&text) {
+                    let _: () = msg_send![view, performClick: std::ptr::null_mut::<AnyObject>()];
+                }
+                found.push(text);
+            }
+            let children: *mut AnyObject = msg_send![view, subviews];
+            let count: usize = msg_send![children, count];
+            for i in 0..count {
+                walk(msg_send![children, objectAtIndex: i], press, found);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    let Ok(window) = window.ns_window() else { return found };
+    // Safety: as above.
+    unsafe {
+        let sheet: *mut AnyObject = msg_send![window.cast::<AnyObject>(), attachedSheet];
+        if !sheet.is_null() {
+            walk(msg_send![sheet, contentView], press, &mut found);
+        }
+    }
+    found
+}
+
+/// Does what opening files from the Finder does.
+#[cfg(feature = "e2e")]
+pub fn open_urls(paths: &[std::path::PathBuf]) {
+    // Safety: standard calls with the arguments AppKit documents, made on the main thread.
+    unsafe {
+        let urls: *mut AnyObject = msg_send![class!(NSMutableArray), array];
+        for path in paths {
+            let path = std::ffi::CString::new(path.to_string_lossy().as_bytes()).unwrap_or_default();
+            let path: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: path.as_ptr()];
+            let url: *mut AnyObject = msg_send![class!(NSURL), fileURLWithPath: path];
+            let _: () = msg_send![urls, addObject: url];
+        }
+        let shared: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let delegate: *mut AnyObject = msg_send![shared, delegate];
+        let _: () = msg_send![delegate, application: shared, openURLs: urls];
+    }
+}
+
 #[cfg(feature = "e2e")]
 pub fn press(window: &WebviewWindow, key: &str) {
     #[repr(C)]

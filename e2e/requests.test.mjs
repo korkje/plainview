@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
@@ -94,10 +94,57 @@ test("requests", options, async (t) => {
     }),
     t.test("starting the app without a file asks what to open", async (t) => {
       const { env, noted } = await setup(t, `
-        await until(() => [...document.querySelectorAll("main button")].map((b) => b.textContent).join() === "Open Folder…,Open File…");`);
+        await until(() => [...document.querySelectorAll("main .pv-buttons button")].map((b) => b.textContent).join() === "Open Folder…,Open File…");`);
       const child = spawn(app, [], { env, stdio: "ignore" });
       t.after(() => child.kill());
       await noted("finished");
+    }),
+    ...[true, ...(process.platform === "darwin" ? [false] : [])].map((drop) =>
+      t.test(`files ${drop ? "dropped on a window" : "opened from the Finder"} get their own windows`, async (t) => {
+        const { dir, file, run, noted } = await setup(t, `
+          const name = $("#path b").textContent;
+          await note("shows " + name);
+          if (name === ".env") {
+            const folder = $("#path").title.slice(0, -4);
+            window.__TAURI_INTERNALS__.invoke("hand_over", { paths: [folder + "one æ.txt", folder + "two.txt"], drop: ${drop} });
+          }`);
+        await writeFile(join(dir, "one æ.txt"), "1");
+        await writeFile(join(dir, "two.txt"), "2");
+        await run(file);
+        await Promise.all(["one æ.txt", "two.txt"].map((name) => noted(`shows ${name}`)));
+      })),
+    t.test("the command is installed with its short name, unless that is taken", { skip: process.platform !== "darwin" }, async (t) => {
+      const { dir, env, noted } = await setup(t, `
+        const invoke = window.__TAURI_INTERNALS__.invoke;
+        const sheet = async (text, press) => {
+          for (;; await sleep(50)) {
+            const found = await invoke("sheet");
+            if (!found.join("\\n").includes(text)) continue;
+            if (press) await invoke("sheet", { press });
+            return found;
+          }
+        };
+        const gone = async () => { while ((await invoke("sheet")).length) await sleep(50); };
+        const install = await until(() => $(".quiet:not([hidden])"));
+        install.click(); await sheet("pv for short", "Cancel"); await gone();
+        if (install.hidden) return;
+        install.click(); await sheet("pv for short", "Install with pv");
+        await sheet("Type pv", "OK"); await gone();
+        await until(() => install.hidden);
+        void invoke("install_command"); await sheet("Already installed", "OK"); await gone();
+        await note("installed");
+        await sleep(1000);
+        void invoke("install_command"); await sheet("belongs to another program", "OK");
+        await note("all good");`);
+      const bin = join(dir, "the bin");
+      const child = spawn(app, [], { env: { ...env, PLAINVIEW_E2E_BIN: bin }, stdio: "ignore" });
+      t.after(() => child.kill());
+      await noted("installed");
+      const { stdout } = await promisify(execFile)(join(bin, "pv"), ["--version"]);
+      assert.match(stdout, /^plainview /);
+      await rm(join(bin, "pv"));
+      await writeFile(join(bin, "pv"), "theirs");
+      await noted("all good");
     }),
     t.test("cancelling", async (t) => {
       const { file, run } = await setup(t, `$("#cancel").click();`);

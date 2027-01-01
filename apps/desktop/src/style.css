@@ -103,6 +103,8 @@ main > img { display: block; max-width: 100%; max-height: 100%; margin: auto; ob
 .hint { margin: auto; padding-bottom: 40px; display: grid; gap: 8px; font-size: 12px; color: var(--quiet); }
 .hint span { display: flex; align-items: center; gap: 12px; }
 .hint .pv-buttons { justify-content: center; margin-top: 8px; }
+.hint .quiet { justify-self: center; font-size: 12px; color: var(--quiet); }
+.hint .quiet:hover { color: var(--text); }
 kbd { min-width: 36px; font: inherit; color: var(--text); text-align: right; }
 
 /* A choice between two lists */

@@ -77,6 +77,13 @@ jobs:
           bash .github/try.sh plainview
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Stop-Process -Name plainview-app
+          # As the app does when asked for the short command.
+          Copy-Item "$added\plainview.exe" "$added\pv.exe"
+          Start-Process -Wait "$added\uninstall.exe" /S
+          Start-Sleep 5
+          Check (-not (Test-Path "$added\pv.exe")) "uninstalling removes the short command"
+          Start-Process -Wait (Get-Item target/release/bundle/nsis/*.exe) /S
+          Check ((Get-FileHash "$added\pv.exe").Hash -eq (Get-FileHash "$added\plainview.exe").Hash) "the next version brings it back"
           Start-Process -Wait "$added\uninstall.exe" /S
           Start-Sleep 5
           Check ((UserPath) -eq $before.TrimEnd(";")) "uninstalling cleans up the PATH"

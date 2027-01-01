@@ -13,18 +13,19 @@ pnpm install
 pnpm build
 ```
 
-**macOS:** move `target/release/bundle/macos/Plainview.app` to your Applications folder, and link the command:
-
-```sh
-sudo mkdir -p /usr/local/bin
-sudo ln -s /Applications/Plainview.app/Contents/MacOS/plainview /usr/local/bin/plainview
-```
+**macOS:** move `target/release/bundle/macos/Plainview.app` to your Applications folder and open it. Then choose **Install Terminal Command**, which is also in the Plainview menu as **Install Command**.
 
 **Windows:** run the installer in `target\release\bundle\nsis`. It adds the `plainview` command too.
 
 **Linux:** install the package in `target/release/bundle/deb` or `target/release/bundle/rpm`, which includes the command.
 
 > The `plainview` packages on npm and crates.io do not include the app. Until there is a release, build from source.
+
+## The short name
+
+`pv` can stand for `plainview`. On macOS you are asked when you install the command. On Windows and Linux, choose **Help → Add Short Command** in the app.
+
+If another program is already called `pv`, such as Pipe Viewer, it keeps the name.
 
 ## Open something
 

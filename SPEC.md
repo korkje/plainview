@@ -100,7 +100,7 @@ plainview cancel <id>                 # withdraw the request
 ### Short command
 
 - The installed command is always `plainview`. Documentation and agent instructions use that name.
-- `pv` is an optional shorthand, offered during setup. It is off by default if another `pv` is on the `PATH`, because Pipe Viewer, a common Unix tool, uses the same name.
+- `pv` is an optional shorthand. On macOS the app offers it when it installs the command, and elsewhere it is in the Help menu. It is not offered if another `pv` is on the `PATH`, because Pipe Viewer, a common Unix tool, uses the same name.
 - Setup never replaces an existing `pv`.
 
 ### Request results

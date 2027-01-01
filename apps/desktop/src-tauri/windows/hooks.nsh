@@ -9,6 +9,13 @@
 
 !macro NSIS_HOOK_POSTINSTALL
   !insertmacro UPDATE_PATH add
+  ; The short command, if the app added it to an earlier version.
+  ReadRegStr $0 SHCTX "${MANUPRODUCTKEY}" "ShortCommand"
+  ${If} $0 == "1"
+  ${OrIf} ${FileExists} "$INSTDIR\pv.exe"
+    CopyFiles /SILENT "$INSTDIR\plainview.exe" "$INSTDIR\pv.exe"
+  ${EndIf}
+  DeleteRegValue SHCTX "${MANUPRODUCTKEY}" "ShortCommand"
   WriteRegStr SHCTX "${APP}" "FriendlyAppName" "plainview"
   WriteRegStr SHCTX "${APP}\shell\open\command" "" '"$INSTDIR\plainview-app.exe" "%1"'
   WriteRegStr SHCTX "${APP}\SupportedTypes" ".txt" ""
@@ -66,5 +73,9 @@
 !macro NSIS_HOOK_PREUNINSTALL
   ; An update uninstalls the old version first, and adds everything again.
   !insertmacro UPDATE_PATH remove
+  ${If} ${FileExists} "$INSTDIR\pv.exe"
+    WriteRegStr SHCTX "${MANUPRODUCTKEY}" "ShortCommand" "1"
+    Delete "$INSTDIR\pv.exe"
+  ${EndIf}
   DeleteRegKey SHCTX "${APP}"
 !macroend

@@ -19,7 +19,8 @@ pub fn all() -> impl Fn(Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         start, ready, open_file, image, save, accept, finish, keep_open, choose, list, index, find, search, changes,
         committed, open_link,
-        set_unsaved, crate::menu::set_menu, crate::menu::show_menu, terminate, press, may_log_out, note, window_buttons
+        set_unsaved, crate::menu::set_menu, crate::menu::show_menu, crate::terminal::command_missing,
+        crate::terminal::install_command, terminate, press, may_log_out, hand_over, sheet, note, window_buttons
     ]
 }
 
@@ -175,6 +176,33 @@ fn note(text: String) {
         let _ = file.and_then(|mut file| writeln!(file, "{text}"));
     }
     let _ = text;
+}
+
+/// Lets a test drop files on the window, or open them from the Finder.
+#[tauri::command]
+fn hand_over(window: WebviewWindow, paths: Vec<std::path::PathBuf>, drop: bool) {
+    #[cfg(feature = "e2e")]
+    if drop {
+        let event = tauri::DragDropEvent::Drop { paths, position: Default::default() };
+        crate::window_event(&window.as_ref().window(), &tauri::WindowEvent::DragDrop(event));
+    } else {
+        #[cfg(target_os = "macos")]
+        crate::macos::open_urls(&paths);
+    }
+    #[cfg(not(feature = "e2e"))]
+    let _ = (window, paths, drop);
+}
+
+/// Lets a test read the system's dialog on this window, and press one of its buttons.
+#[tauri::command]
+fn sheet(window: WebviewWindow, press: Option<String>) -> Vec<String> {
+    #[cfg(all(feature = "e2e", target_os = "macos"))]
+    return crate::macos::sheet(&window, press.as_deref());
+    #[cfg(not(all(feature = "e2e", target_os = "macos")))]
+    {
+        let _ = (window, press);
+        Vec::new()
+    }
 }
 
 /// Lets a test ask what Windows does before logging off.

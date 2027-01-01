@@ -71,6 +71,10 @@ export const finish = (cancelled: boolean) => invoke<void>("finish", { cancelled
 export const setUnsaved = (unsaved: boolean) => invoke<void>("set_unsaved", { unsaved });
 /** Gives the menu bar the name of each command that can be used now. */
 export const setMenu = (titles: Record<string, string>) => invoke<void>("set_menu", { titles });
+/** Whether the terminal does not know the command yet. */
+export const commandMissing = () => invoke<boolean>("command_missing");
+/** Asks what to install, and returns when that is done or declined. */
+export const installCommand = () => invoke<void>("install_command");
 /** Opens the menu at the pointer, where there is no menu bar. */
 export const showMenu = () => invoke<void>("show_menu");
 /**
