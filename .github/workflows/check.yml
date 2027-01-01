@@ -33,7 +33,9 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libxdo-dev xvfb imagemagick
+          # Recommended packages would add a desktop portal, which cannot run here
+          # and which GTK waits half a minute for.
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libxdo-dev xvfb xauth imagemagick
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -41,21 +43,12 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The installer's settings list the release command as a file to include,
+      # and Tauri checks that it exists in every build.
+      - if: runner.os == 'Windows'
+        run: cargo build --locked --release -p plainview
       - run: pnpm e2e:build
       - run: cargo clippy --locked -p plainview-app --features e2e -- -D warnings
-      - name: Diagnose (temporary)
-        if: runner.os == 'Linux'
-        run: |
-          env | grep -E '^(DBUS|XDG|DISPLAY)' || true
-          echo 'A=1' > /tmp/probe.env
-          xvfb-run -a -s "-screen 0 1280x800x24" sh -c '
-            target/debug/plainview-app --background > app.log 2>&1 &
-            sleep 1
-            time target/debug/plainview /tmp/probe.env --detach
-            for t in 3 12 30; do sleep $t; import -window root shot-$t.png; done
-            ps aux | grep -iE "plainview|webkit|portal" | grep -v grep | cut -c1-200
-            kill $!'
-          cat app.log
       - if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1920x1080x24" pnpm e2e
       - if: runner.os == 'Windows'
@@ -77,9 +70,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: screenshot-${{ runner.os }}
-          path: |
-            screenshot.png
-            shot-*.png
+          path: screenshot.png
   viewer:
     runs-on: ubuntu-latest
     steps:
