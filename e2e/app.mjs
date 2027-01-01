@@ -56,7 +56,14 @@ export async function setup(t, script, contents = "A=1\r\nB=secret2 # note\r\n")
       const out = { stdout: "", stderr: "" };
       child.stdout.on("data", (d) => (out.stdout += d));
       child.stderr.on("data", (d) => (out.stderr += d));
+      // TEMPORARY: what the screen shows when a command is about to time out.
+      const look = setTimeout(() => {
+        const name = `stuck-${t.name.replaceAll(/\W+/g, "-")}.png`;
+        spawn("powershell", ["-NoProfile", "-Command",
+          `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $a=[System.Windows.Forms.SystemInformation]::VirtualScreen; $i=[System.Drawing.Bitmap]::new($a.Width,$a.Height); [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($a.Location,[System.Drawing.Point]::Empty,$a.Size); $i.Save("$PWD/${name}")`]);
+      }, 16_000);
       child.on("close", (code) => {
+        clearTimeout(look);
         assert.ok(!(out.stdout + out.stderr).includes(SECRET), "a secret leaked into the output");
         done({ ...out, code, result: out.stdout ? JSON.parse(out.stdout) : null });
       });
