@@ -42,8 +42,7 @@ export function Home() {
         <Section size="2" pb="6">
           <Heading size={{ initial: "8", sm: "9" }} mb="4">Just the code, please.</Heading>
           <Text as="p" size={{ initial: "4", sm: "5" }} color="gray" className="lead">
-            Open a file, review a change or fix a value, in a small, fast code viewer that your agent can
-            open for you too.
+            Open a file, review a change or fix a value in a small, fast code viewer. Your agent can open it for you.
           </Text>
           <Flex gap="3" mt="5" wrap="wrap">
             <Button size="3" asChild><a href="/docs/getting-started/">Get started</a></Button>
