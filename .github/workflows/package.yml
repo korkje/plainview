@@ -166,6 +166,7 @@ jobs:
           path: files
           pattern: plainview-*
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes files/*
+      # Some of them are in folders.
+      - run: find files -type f -print0 | xargs -0 gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
