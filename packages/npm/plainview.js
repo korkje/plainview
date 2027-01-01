@@ -1,3 +1,3 @@
 #!/usr/bin/env node
-console.error("plainview has no npm release yet. See https://github.com/korkje/plainview");
+console.error("This package does not include plainview yet. Download it from https://github.com/korkje/plainview/releases");
 process.exitCode = 1;

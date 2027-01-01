@@ -1,6 +1,6 @@
 {
   "name": "plainview",
-  "version": "0.0.1",
+  "version": "0.1.1",
   "description": "A small desktop app for looking at code, which agents can open for you. Early development.",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/korkje/plainview.git", "directory": "packages/npm" },
