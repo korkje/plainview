@@ -17,11 +17,11 @@ const helpers = `
 `;
 
 async function open(t, script, prepare = async () => {}) {
-  const { dir, run } = await setup(t, helpers + script);
+  const { dir, run, noted } = await setup(t, helpers + script);
   const files = await project(dir);
   await prepare(files);
   const waiting = run(files.root, "--wait");
-  return { ...files, waiting };
+  return { ...files, waiting, noted };
 }
 
 test("folders", { concurrency: together, timeout: 120_000 }, async (t) => {
@@ -50,14 +50,14 @@ test("folders", { concurrency: together, timeout: 120_000 }, async (t) => {
       assert.equal((await waiting).code, 10);
     }),
     t.test("new files and changes appear by themselves", async (t) => {
-      const { waiting, write } = await open(t, `
+      const { waiting, write, noted } = await open(t, `
         await row("fresh.ts");
         await until(() => $("#changed").textContent === "Changed 2");
         $("#changed").click(); (await row("other.ts")).click();
         await showing("const other = 2"); await showing("const other = 3");
         if (!$(".cm-deletedChunk")) return;
         $("#diff").click(); await until(() => !$(".cm-deletedChunk")); done();`);
-      await new Promise((r) => setTimeout(r, 2500));
+      await noted();
       await write("fresh.ts", "new\n");
       await write("src/other.ts", "const other = 3;\n");
       assert.equal((await waiting).code, 10);

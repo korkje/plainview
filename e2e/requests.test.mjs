@@ -93,13 +93,11 @@ test("requests", options, async (t) => {
       while (!(await readFile(other, "utf8")).includes("opened")) await new Promise((r) => setTimeout(r, 100));
     }),
     t.test("starting the app without a file asks what to open", async (t) => {
-      const { dir, env } = await setup(t, `
+      const { env, noted } = await setup(t, `
         await until(() => [...document.querySelectorAll("main button")].map((b) => b.textContent).join() === "Open Folder…,Open File…");`);
       const child = spawn(app, [], { env, stdio: "ignore" });
       t.after(() => child.kill());
-      const notes = () => readFile(join(dir, "run", "notes.txt"), "utf8").catch(() => "");
-      for (let i = 0; i < 150 && !(await notes()).includes("finished"); i++) await new Promise((r) => setTimeout(r, 100));
-      assert.match(await notes(), /finished/);
+      await noted("finished");
     }),
     t.test("cancelling", async (t) => {
       const { file, run } = await setup(t, `$("#cancel").click();`);
@@ -120,22 +118,22 @@ test("requests", options, async (t) => {
       assert.deepEqual((await run("wait", result.id)).result.changed, ["A"]);
     }),
     t.test("a change on disk while editing asks first", async (t) => {
-      const { file, run, read } = await setup(t, `
-        await type("mine");
+      const { file, run, read, noted } = await setup(t, `
+        await type("mine"); await note("typed");
         (await button("Save Yours")).click();
         await until(() => $("#state").textContent === ""); $("#done").click();`);
       const waiting = run(file, "--wait", "--focus", "A");
-      await new Promise((r) => setTimeout(r, 4000));
+      await noted("typed");
       await writeFile(file, "A=agent\nB=2\n");
       assert.equal((await waiting).code, 0);
       assert.equal(await read(), "A=mine\r\nB=secret2 # note\r\n");
     }),
     t.test("an unedited file reloads", async (t) => {
-      const { file, run } = await setup(t, `
+      const { file, run, noted } = await setup(t, `
         $("#reveal").click();
         await until(() => document.body.textContent.includes("fresh")); $("#done").click();`);
       const waiting = run(file, "--wait");
-      await new Promise((r) => setTimeout(r, 4000));
+      await noted();
       await writeFile(file, "A=fresh\n");
       assert.equal((await waiting).code, 10);
     }),
