@@ -9,6 +9,7 @@ mod menu;
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+mod terminal;
 mod watch;
 #[cfg(windows)]
 mod windows;
@@ -30,7 +31,7 @@ use tauri::{
     AppHandle, DragDropEvent, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
 };
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogBuilder};
 
 #[derive(Default)]
 struct Window {
@@ -267,10 +268,20 @@ fn open_all(app: &AppHandle, paths: Vec<PathBuf>) {
     std::thread::spawn(move || {
         for path in paths {
             if let Err(message) = open(&app, Open { path, ..Open::default() }, None) {
-                app.dialog().message(message).title("plainview").show(|_| {});
+                say(&app, "Could not open that", message).show(|_| {});
             }
         }
     });
+}
+
+/// A message on the window in front. Without a window, macOS would show it as if it
+/// came from the system.
+fn say(app: &AppHandle, title: &str, message: impl Into<String>) -> MessageDialogBuilder<tauri::Wry> {
+    let dialog = app.dialog().message(message).title(title);
+    match menu::front(app) {
+        Some(window) => dialog.parent(&window),
+        None => dialog,
+    }
 }
 
 fn choose(app: &AppHandle, folder: bool) {
@@ -356,6 +367,26 @@ fn window_closed(app: &AppHandle, label: &str) {
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 }
 
+fn window_event(window: &tauri::Window, event: &WindowEvent) {
+    let app = window.app_handle();
+    match event {
+        WindowEvent::CloseRequested { api, .. } => {
+            let ready = app.state::<Plainview>().windows().get(window.label()).is_some_and(|w| w.ready);
+            if ready {
+                api.prevent_close();
+                let _ = app.emit_to(window.label(), "close", ());
+            }
+        }
+        WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => open_all(app, paths.clone()),
+        WindowEvent::Focused(true) => menu::focused(app, window.label()),
+        WindowEvent::Destroyed => {
+            window_closed(app, window.label());
+            menu::update(app);
+        }
+        _ => {}
+    }
+}
+
 /// The files this launch was asked to open. macOS sends them as events instead.
 fn arguments() -> Vec<PathBuf> {
     if cfg!(target_os = "macos") {
@@ -397,25 +428,7 @@ fn main() {
         .manage(menu::Commands::default())
         .on_menu_event(|app, event| menu::chosen(app, event.id().as_ref()))
         .invoke_handler(commands::all())
-        .on_window_event(|window, event| {
-            let app = window.app_handle();
-            match event {
-                WindowEvent::CloseRequested { api, .. } => {
-                    let ready = app.state::<Plainview>().windows().get(window.label()).is_some_and(|w| w.ready);
-                    if ready {
-                        api.prevent_close();
-                        let _ = app.emit_to(window.label(), "close", ());
-                    }
-                }
-                WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => open_all(app, paths.clone()),
-                WindowEvent::Focused(true) => menu::focused(app, window.label()),
-                WindowEvent::Destroyed => {
-                    window_closed(app, window.label());
-                    menu::update(app);
-                }
-                _ => {}
-            }
-        })
+        .on_window_event(window_event)
         .setup(move |app| {
             menu::set(app.handle())?;
             let handle = app.handle().clone();

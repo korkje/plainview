@@ -652,7 +652,11 @@ if (begin.file) {
   buttons[0]!.className = "primary";
   const row = Object.assign(document.createElement("div"), { className: "pv-buttons" });
   row.append(...buttons);
-  hint.append(row);
+  const install = Object.assign(document.createElement("button"), { className: "quiet", textContent: "Install Terminal Command…", hidden: true });
+  const check = () => void app.commandMissing().then((missing) => (install.hidden = !missing));
+  install.onclick = () => void app.installCommand().then(check);
+  check();
+  hint.append(row, install);
   main.append(hint);
 }
 render();

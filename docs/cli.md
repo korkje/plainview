@@ -6,6 +6,8 @@ plainview [path[:line]] [options]
 
 Without a path, it opens the current folder. Without `--wait` or `--detach`, it returns as soon as the window is open.
 
+If you have [added the short name](getting-started.md#the-short-name), `pv` does the same. Scripts and agents should use `plainview`, which is always there.
+
 ## Options
 
 | Option | Meaning |

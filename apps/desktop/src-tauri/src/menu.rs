@@ -57,9 +57,14 @@ fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 
     // The system's own Quit item would skip the unsaved-changes question.
     let quit = item("quit", "Quit Plainview", Some("CmdOrCtrl+Q"))?;
+    // Elsewhere the command is there already, and only the short one is missing.
+    let title = if cfg!(target_os = "macos") { "Install Command…" } else { "Add Short Command…" };
+    let install = item("install-command", title, None)?;
     #[cfg(target_os = "macos")]
     let main = SubmenuBuilder::new(app, "Plainview")
         .about(Some(AboutMetadata::default()))
+        .separator()
+        .item(&install)
         .separator()
         .services()
         .separator()
@@ -133,7 +138,7 @@ fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let help = help.about(Some(AboutMetadata::default())).build()?;
+        let help = help.item(&install).about(Some(AboutMetadata::default())).build()?;
         MenuBuilder::new(app).items(&[&file, &edit, &view, &go, &help]).separator().item(&quit).build()
     }
 }
@@ -143,6 +148,10 @@ pub fn chosen(app: &AppHandle, id: &str) {
         "quit" => quit(app),
         "open-file" => choose(app, false),
         "open-folder" => choose(app, true),
+        "install-command" => {
+            let app = app.clone();
+            std::thread::spawn(move || crate::terminal::install_command(app));
+        }
         "help" => drop(crate::commands::open_link("https://plainview.ola.dev/getting-started/".into())),
         _ => {
             let front = lock(&app.state::<Commands>().front).clone();
@@ -155,6 +164,11 @@ pub fn chosen(app: &AppHandle, id: &str) {
 pub fn focused(app: &AppHandle, label: &str) {
     *lock(&app.state::<Commands>().front) = label.into();
     update(app);
+}
+
+pub fn front(app: &AppHandle) -> Option<WebviewWindow> {
+    let label = lock(&app.state::<Commands>().front).clone();
+    app.get_webview_window(&label)
 }
 
 /// Makes the menu match the window in front, if there is one. Always on the main
