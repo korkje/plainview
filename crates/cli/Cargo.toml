@@ -1,11 +1,11 @@
 [package]
-name = "plainview-cli"
+name = "plainview"
 version.workspace = true
 edition.workspace = true
-
-[[bin]]
-name = "plainview"
-path = "src/main.rs"
+license.workspace = true
+repository.workspace = true
+description = "Command for Plainview, a small app for looking at code. Needs the desktop app."
+readme = "README.md"
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }

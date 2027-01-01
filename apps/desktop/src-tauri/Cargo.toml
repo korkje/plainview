@@ -2,6 +2,7 @@
 name = "plainview-app"
 version.workspace = true
 edition.workspace = true
+publish = false
 
 [features]
 # Runs the script named by PLAINVIEW_E2E_SCRIPT in each window. Never ship this.

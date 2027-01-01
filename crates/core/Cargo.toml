@@ -2,6 +2,9 @@
 name = "plainview-core"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "File, .env and request handling for the Plainview app"
 
 [dependencies]
 libc.workspace = true
