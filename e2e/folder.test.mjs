@@ -87,7 +87,7 @@ test("folders", { concurrency: together, timeout: 120_000 }, async (t) => {
         if (Math.abs(box(n).left - first.left) > 1) return;
         $("#wrap").click(); await until(() => line().offsetHeight === height);
         if ($("#wrap").hidden) return;
-        (await row("short.txt")).click(); await at("short.txt"); await sleep(300); if ($("#wrap").hidden) done();`,
+        (await row("short.txt")).click(); await at("short.txt"); await until(() => $("#wrap").hidden); done();`,
         async ({ write }) => {
           await write("long.txt", `    ${"word ".repeat(200)}\n`);
           await write("short.txt", "a\n");
