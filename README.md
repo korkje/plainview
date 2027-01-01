@@ -1,4 +1,4 @@
-# Plainview
+# plainview
 
 A small desktop app for looking at code. [Website and docs](https://plainview.ola.dev)
 

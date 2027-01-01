@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Command for Plainview, a small app for looking at code. Needs the desktop app."
+description = "Command for plainview, a small app for looking at code. Needs the desktop app."
 readme = "README.md"
 
 [dependencies]

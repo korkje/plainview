@@ -40,7 +40,7 @@ Everything is also in the menu: the menu bar on macOS, and the **•••** but
 
 ## Settings
 
-There is no settings page. Plainview follows your system's light or dark theme, and remembers text size, line wrapping and the width of the sidebar.
+There is no settings page. plainview follows your system's light or dark theme, and remembers text size, line wrapping and the width of the sidebar.
 
 ## Limits
 

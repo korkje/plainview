@@ -177,7 +177,7 @@ fn open(app: &AppHandle, open: Open, request: Option<String>) -> Result<(), Stri
 /// Opens an empty window that asks what to open, unless there is a window already.
 fn welcome(app: &AppHandle) {
     if app.state::<Plainview>().windows().is_empty() {
-        let _ = show(app, Window::default(), "Plainview");
+        let _ = show(app, Window::default(), "plainview");
     }
 }
 
@@ -257,7 +257,7 @@ fn open_all(app: &AppHandle, paths: Vec<PathBuf>) {
     std::thread::spawn(move || {
         for path in paths {
             if let Err(message) = open(&app, Open { path, ..Open::default() }, None) {
-                app.dialog().message(message).title("Plainview").show(|_| {});
+                app.dialog().message(message).title("plainview").show(|_| {});
             }
         }
     });

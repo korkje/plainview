@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "File, .env and request handling for the Plainview app"
+description = "File, .env and request handling for the plainview app"
 
 [dependencies]
 grep-regex = "0.1"

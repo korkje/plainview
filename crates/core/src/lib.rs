@@ -1,4 +1,4 @@
-//! Everything Plainview does without a UI: reading and saving files,
+//! Everything plainview does without a UI: reading and saving files,
 //! understanding `.env` files, and tracking requests from the CLI.
 
 pub mod env;

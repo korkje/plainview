@@ -1,8 +1,8 @@
-# Plainview
+# plainview
 
 Status: draft 1, 2027-01-01.
 
-Plainview is a small, open source, cross-platform desktop app for looking at code. Open anything instantly, read it comfortably, change a value when you need to. Agents can open it for you and find out what you did.
+plainview is a small, open source, cross-platform desktop app for looking at code. Open anything instantly, read it comfortably, change a value when you need to. Agents can open it for you and find out what you did.
 
 ## Why
 
@@ -87,7 +87,7 @@ plainview .env --wait --focus STRIPE_KEY --message "Paste your Stripe test key"
 | `--timeout <seconds>` | Stop waiting after this long; the request stays open |
 | `--detach` | Print a request ID and return at once |
 
-If the key given to `--focus` is missing, Plainview adds an empty entry as an unsaved change. Without `--wait` or `--detach`, the command opens the window and returns.
+If the key given to `--focus` is missing, plainview adds an empty entry as an unsaved change. Without `--wait` or `--detach`, the command opens the window and returns.
 
 Requests can be followed up by ID:
 
@@ -130,7 +130,7 @@ Exit code 1 means an error, and 2 means incorrect usage.
 ### Security
 
 - **Values never appear** in command output, logs or error messages. Key names may.
-- **Plainview does not hide secrets from the agent.** An agent with access to the file can read it after saving. The documentation must say so plainly.
+- **plainview does not hide secrets from the agent.** An agent with access to the file can read it after saving. The documentation must say so plainly.
 - **Requests are untrusted.** Show the full resolved path, label the message as coming from a command, and render it as plain text.
 - The CLI and app communicate through a local channel that only the current user can access. No network port is opened.
 
@@ -195,6 +195,6 @@ After step 2, decide whether to continue. If the viewer built into the agent too
 
 ## Open questions
 
-1. Trademark and domain check for "Plainview".
+1. Trademark and domain check for "plainview".
 2. Whether Linux performance in Tauri's system webview is good enough. Test this during step 2.
 3. Whether cancelling should offer to restore the file as it was when the request opened.

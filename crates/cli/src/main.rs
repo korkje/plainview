@@ -146,7 +146,7 @@ fn connect_or_start() -> Result<Stream, String> {
         Err(e) if e.kind() == io::ErrorKind::InvalidInput => return Err(format!("cannot reach the app: {e}")),
         Err(_) => {}
     }
-    let app = find_app().ok_or("cannot find the Plainview app")?;
+    let app = find_app().ok_or("cannot find the plainview app")?;
     let mut process = Process::new(app);
     process.arg("--background");
     process.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());

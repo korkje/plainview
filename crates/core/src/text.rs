@@ -20,7 +20,7 @@ pub fn decode(bytes: &[u8]) -> Result<Decoded, String> {
         return Err("This is not a text file".into());
     }
     let text = std::str::from_utf8(body)
-        .map_err(|_| "This file is not UTF-8, which Plainview cannot open yet".to_string())?;
+        .map_err(|_| "This file is not UTF-8, which plainview cannot open yet".to_string())?;
     Ok(Decoded { bom, lines: split(text) })
 }
 
