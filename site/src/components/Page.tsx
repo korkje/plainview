@@ -12,12 +12,12 @@ export function Page({ children }: { children?: ReactNode }) {
             <Flex align="center" justify="between" py="4">
               <Link href="/" color="gray" highContrast underline="none" weight="bold" size="4">
                 <Flex align="center" gap="2">
-                  <svg className="mark" viewBox="0 1 16 14" width="26" height="22.75" aria-hidden="true">
+                  <svg className="mark" viewBox="0 3.5 16 8.5" width="32" height="17" aria-hidden="true">
                     <mask id="v" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16">
-                      <path d="M6.2 7.8L9.6 14.2L14.9 3" pathLength="1" fill="none" stroke="#fff" strokeWidth="4.2" />
+                      <path d="M8.4 3L11.65 12L14.9 3" pathLength="1" fill="none" stroke="#fff" strokeWidth="5" />
                     </mask>
-                    <path fill="currentColor" fillRule="evenodd" d="M.5 14V1.5H5A3.75 3.75 0 0 1 5 9H3.3V14ZM3.3 3.9V6.6H4.9A1.35 1.35 0 0 0 4.9 3.9Z" />
-                    <path className="v" mask="url(#v)" d="M5.8 10Q7.3 9.8 8.3 8.8L9.7 11.5L12.8 4.5H15.8L11.1 14H8Z" />
+                    <path fill="currentColor" fillRule="evenodd" d="M0 12V4H2.4V4.8C4.4 2.9 7.7 4.3 7.7 7.5S4.4 12.1 2.5 10.4V12ZM2.45 7.5a1.4 1.5 0 1 0 2.8 0a1.4 1.5 0 1 0 -2.8 0" />
+                    <path className="v" mask="url(#v)" d="M7.35 4H10.05L11.65 9.25L13.25 4H16L13 12H10.3Z" />
                   </svg>
                   plainview
                 </Flex>
