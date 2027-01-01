@@ -1,0 +1,17 @@
+[package]
+name = "plainview-app"
+version.workspace = true
+edition.workspace = true
+
+[features]
+# Runs the script named by PLAINVIEW_E2E_SCRIPT in each window. Never ship this.
+e2e = []
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+plainview-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = [] }

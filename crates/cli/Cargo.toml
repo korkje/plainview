@@ -1,0 +1,17 @@
+[package]
+name = "plainview-cli"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "plainview"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+libc.workspace = true
+plainview-core.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

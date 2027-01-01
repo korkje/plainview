@@ -1,0 +1,5 @@
+{
+  "identifier": "default",
+  "windows": ["*"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Plainview</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <section id="request" hidden>
+      <div>
+        <small>Message from the command that opened this file</small>
+        <p id="message"></p>
+      </div>
+      <button id="cancel">Cancel</button>
+      <button id="done" class="primary">Done</button>
+    </section>
+    <header>
+      <span id="path"></span>
+      <span id="state" role="status"></span>
+      <button id="reveal" hidden>Show values</button>
+      <button id="edit" title="Edit (e)">Edit</button>
+      <button id="save" title="Save (⌘S)" hidden>Save</button>
+    </header>
+    <p id="notice" role="alert" hidden></p>
+    <main></main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

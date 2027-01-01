@@ -1,0 +1,97 @@
+import { StateEffect, StateField, type EditorState, type Extension, type Range } from "@codemirror/state";
+import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
+import { parseEnv, type EnvEntry } from "./env";
+
+const reveal = StateEffect.define<number>();
+export const revealAll = StateEffect.define<boolean>();
+
+class Mask extends WidgetType {
+  constructor(readonly anchor: number) {
+    super();
+  }
+  override eq(other: Mask) {
+    return other.anchor === this.anchor;
+  }
+  toDOM(view: EditorView) {
+    const button = document.createElement("span");
+    button.className = "pv-mask";
+    // Always the same length, so it says nothing about the value.
+    button.textContent = "••••••••";
+    button.title = "Show value";
+    button.setAttribute("role", "button");
+    button.setAttribute("aria-label", "Hidden value. Click to show.");
+    button.onmousedown = (event) => {
+      event.preventDefault();
+      const at = view.posAtDOM(button);
+      view.dispatch({
+        effects: reveal.of(this.anchor),
+        selection: view.state.readOnly ? undefined : { anchor: at },
+      });
+      view.focus();
+    };
+    return button;
+  }
+  override ignoreEvent() {
+    return true;
+  }
+}
+
+const keyMark = Decoration.mark({ class: "pv-key" });
+const commentMark = Decoration.mark({ class: "pv-comment" });
+
+interface MaskState {
+  entries: EnvEntry[];
+  /** Starts of the entries the user has revealed. */
+  shown: number[];
+  all: boolean;
+  decorations: DecorationSet;
+}
+
+function decorate(state: EditorState, { entries, shown, all }: Omit<MaskState, "decorations">) {
+  const ranges: Range<Decoration>[] = [];
+  const { head } = state.selection.main;
+  for (const entry of entries) {
+    if (entry.key !== null && !entry.commented) {
+      const at = state.sliceDoc(entry.from, entry.valueFrom).indexOf(entry.key);
+      ranges.push(keyMark.range(entry.from + at, entry.from + at + entry.key.length));
+    }
+    const editing = !state.readOnly && head >= entry.valueFrom && head <= entry.valueTo;
+    if (all || editing || shown.includes(entry.from)) continue;
+    // One mask per line, because a mask cannot hide line breaks.
+    for (let pos = entry.valueFrom; pos <= entry.valueTo; ) {
+      const line = state.doc.lineAt(pos);
+      const to = Math.min(line.to, entry.valueTo);
+      if (to > pos) ranges.push(Decoration.replace({ widget: new Mask(entry.from) }).range(pos, to));
+      pos = line.to + 1;
+    }
+  }
+  for (let n = 1; n <= state.doc.lines; n++) {
+    const line = state.doc.line(n);
+    const inValue = entries.some((e) => !e.commented && line.from > e.from && line.from <= e.valueTo);
+    if (!inValue && /^\s*#/.test(line.text)) ranges.push(commentMark.range(line.from, line.to));
+  }
+  return Decoration.set(ranges, true);
+}
+
+const field = StateField.define<MaskState>({
+  create(state) {
+    const base = { entries: parseEnv(state.doc.toString()), shown: [], all: false };
+    return { ...base, decorations: decorate(state, base) };
+  },
+  update(old, tr) {
+    let { entries, shown, all } = old;
+    if (tr.docChanged) {
+      entries = parseEnv(tr.newDoc.toString());
+      shown = shown.map((pos) => tr.changes.mapPos(pos, 1)).filter((pos) => entries.some((e) => e.from === pos));
+    }
+    for (const effect of tr.effects) {
+      if (effect.is(reveal)) shown = [...shown, effect.value];
+      if (effect.is(revealAll)) [all, shown] = [effect.value, []];
+    }
+    const base = { entries, shown, all };
+    return { ...base, decorations: decorate(tr.state, base) };
+  },
+  provide: (f) => EditorView.decorations.from(f, (value) => value.decorations),
+});
+
+export const envMask: Extension = field;
