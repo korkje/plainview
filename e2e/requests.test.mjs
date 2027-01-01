@@ -21,7 +21,7 @@ test("requests", options, async (t) => {
       assert.equal((await run("status", result.id)).code, 0, "the result outlives the window");
     }),
     t.test("a missing file and key are added", async (t) => {
-      const { file, run, read } = await setup(t, `await type("x"); $("#done").click(); (await button("Save and close")).click();`, null);
+      const { file, run, read } = await setup(t, `await type("x"); if ($("#done").textContent === "Save and Finish") $("#done").click();`, null);
       const { code, result } = await run(file, "--wait", "--focus", "KEY");
       assert.equal(code, 0);
       assert.deepEqual(result.changed, ["KEY"]);
@@ -46,7 +46,7 @@ test("requests", options, async (t) => {
     t.test("quitting from the Dock asks about unsaved changes", async (t) => {
       const { file, run, read } = await setup(t, `
         await type("mine"); window.__TAURI_INTERNALS__.invoke("terminate");
-        (await button("Save and close")).click();`);
+        (await button("Save")).click();`);
       assert.equal((await run(file, "--wait", "--focus", "A")).code, 0);
       assert.equal(await read(), "A=mine\r\nB=secret2 # note\r\n");
     }),
@@ -68,7 +68,7 @@ test("requests", options, async (t) => {
     t.test("a change on disk while editing asks first", async (t) => {
       const { file, run, read } = await setup(t, `
         await type("mine");
-        (await button("Save mine over it")).click();
+        (await button("Save Yours")).click();
         await until(() => $("#state").textContent === ""); $("#done").click();`);
       const waiting = run(file, "--wait", "--focus", "A");
       await new Promise((r) => setTimeout(r, 4000));
@@ -86,4 +86,23 @@ test("requests", options, async (t) => {
       assert.equal((await waiting).code, 10);
     }),
   ]);
+});
+
+// On its own, because keys only reach the window in front.
+test("the title bar and the keys work with the system's", { skip: process.platform !== "darwin" }, async (t) => {
+  const { file, run, read } = await setup(t, `
+    const size = () => parseInt(getComputedStyle(document.documentElement).getPropertyValue("--code-size"));
+    const { invoke } = window.__TAURI_INTERNALS__;
+    const before = size();
+    await invoke("press", { key: "=" }); await sleep(700);
+    const grown = size() - before;
+    for (let i = 0; i < grown; i++) key("-", { metaKey: true }); // The size is remembered, also between tests.
+    const box = $("#edit").getBoundingClientRect();
+    const apart = (await invoke("window_buttons"))[0] - (box.top + box.bottom) / 2;
+    await invoke("save", { text: JSON.stringify({ grown, apart }), overwrite: null });
+    $("#done").click();`);
+  await run(file, "--wait");
+  // One step means that the menu did not also act on a key that the page handled.
+  // The page's buttons are on the same line as the system's.
+  assert.deepEqual(JSON.parse(await read()), { grown: 1, apart: 0 });
 });

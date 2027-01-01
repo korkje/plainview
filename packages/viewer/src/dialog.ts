@@ -1,6 +1,8 @@
 export interface Choice<T> {
   label: string;
   value: T;
+  /** Loses something, and was not directly asked for. */
+  destructive?: boolean;
 }
 
 /** Shows a modal question. The first choice is the default, and Escape gives `escape`. */
@@ -16,14 +18,18 @@ export function ask<T>(title: string, body: string | Node, choices: Choice<T>[],
       dialog.remove();
       resolve(value);
     };
-    choices.forEach(({ label, value }, i) => {
+    choices.forEach(({ label, value, destructive }, i) => {
       const button = document.createElement("button");
       button.textContent = label;
       button.autofocus = i === 0;
-      if (i === 0) button.className = "primary";
+      button.className = i === 0 ? "primary" : destructive ? "filled destructive" : "filled";
       button.onclick = () => finish(value);
-      buttons.append(button);
+      // The main choice sits at the end, where the system puts it.
+      buttons.prepend(button);
     });
+    dialog.onkeydown = (event) => {
+      if (event.metaKey && event.key === ".") finish(escape);
+    };
     dialog.oncancel = (event) => {
       event.preventDefault();
       finish(escape);

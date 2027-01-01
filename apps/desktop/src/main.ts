@@ -23,6 +23,14 @@ interface Place {
   line?: number;
 }
 
+// On macOS the page draws the title bar, around the system's own buttons.
+void app.windowButtons().then((place) => {
+  if (!place) return;
+  const root = document.documentElement;
+  root.toggleAttribute("data-buttons", true);
+  root.style.setProperty("--bar", `${place[0] * 2}px`);
+  root.style.setProperty("--buttons", `${place[1]}px`);
+});
 const begin = await app.start();
 const { folder } = begin;
 let isRequest = begin.request;
@@ -37,25 +45,56 @@ let queue = Promise.resolve();
 /** A change on disk that arrived while busy. */
 let waiting: app.Document | null = null;
 
+const press = (button: string, pressed: boolean) => $(button).setAttribute("aria-pressed", String(pressed));
+
+const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+/** Shows the name first and foremost, and the folders around it quietly. */
+function showPath(path: string) {
+  const at = path.lastIndexOf("/") + 1;
+  const folders = document.createElement("span");
+  folders.textContent = path.slice(0, at);
+  const name = document.createElement("b");
+  name.textContent = path.slice(at);
+  $("#path").replaceChildren(folders, name);
+  $("#path").title = path;
+}
+
+let offered = "";
+
+/** Tells the menu bar what can be done now. */
+function offer() {
+  const titles = Object.entries(commands).flatMap(([id, [title]]) => {
+    const text = title();
+    return text === null ? [] : [[id, text]];
+  });
+  const text = JSON.stringify(titles);
+  if (text !== offered) void app.setMenu(Object.fromEntries(titles));
+  offered = text;
+}
+
 let toldUnsaved = false;
 
 function render() {
   const unsaved = current?.viewer?.dirty ?? false;
   if (unsaved !== toldUnsaved) void app.setUnsaved((toldUnsaved = unsaved));
   const { viewer = null, env, exists, original, showChanges, preview } = current ?? ({} as Partial<OpenFile>);
-  $("#path").textContent = current?.path ?? "";
-  $("#path").title = current?.path ?? "";
+  showPath(current?.path ?? "");
+  // Labels stay the same, so that nothing moves when a button is used.
   $("#edit").hidden = !viewer;
-  $("#edit").textContent = viewer?.editing ? "Stop editing" : "Edit";
-  $("#save").hidden = !viewer || (!viewer.editing && !viewer.differs);
-  $("#state").textContent = viewer?.dirty ? "Unsaved changes" : viewer && !exists ? "New file" : "";
-  $("#reveal").hidden = !env;
-  $("#reveal").textContent = revealed ? "Hide values" : "Show values";
+  press("#edit", viewer?.editing ?? false);
+  $("#save").hidden = !viewer?.dirty;
+  $("#state").textContent = viewer?.dirty ? "Edited" : viewer && !exists ? "New file" : "";
+  $("#state").classList.toggle("unsaved", viewer?.dirty ?? false);
+  $("#done").textContent = viewer?.dirty ? "Save and Finish" : "Done";
+  $("#reveal").hidden = !env || !viewer;
+  press("#reveal", revealed);
   $("#diff").hidden = original == null || preview === true;
-  $("#diff").setAttribute("aria-pressed", String(showChanges));
+  press("#diff", showChanges ?? false);
   $("#preview").hidden = preview == null;
-  $("#preview").textContent = preview ? "Source" : "Preview";
+  press("#preview", preview ?? false);
   $("#request").hidden = !isRequest;
+  offer();
 }
 
 function notify(text: string) {
@@ -117,7 +156,7 @@ async function showImage(file: OpenFile) {
 /** Opens a file in the folder, unless the user wants to stay with unsaved changes. */
 const navigate = (to: Place, change?: Change, leaving = (place: Place) => { back.push(place); forward.length = 0; }) =>
   exclusively(async () => {
-    if (!(await confirmLeave("Save and continue"))) return;
+    if (!(await confirmLeave())) return;
     const place = current && { path: current.path, line: current.viewer?.topLine };
     if (current?.path === to.path && to.line && current.viewer) {
       await setPreview(false);
@@ -128,6 +167,7 @@ const navigate = (to: Place, change?: Change, leaving = (place: Place) => { back
       show(await app.openFile(to.path), to.path, to.line);
     }
     if (place && place.path !== to.path) leaving(place);
+    offer();
     await tree?.reveal(to.path);
   });
 
@@ -239,11 +279,11 @@ async function resolveConflict(disk: app.Document): Promise<boolean> {
   });
   if (!disk.exists) body.lastElementChild!.append("The file was deleted.");
   if (disk.problem) body.lastElementChild!.append(disk.problem);
-  const theirs = disk.exists && !disk.problem ? [{ label: "Use the one on disk", value: "theirs" }] : [];
-  const choice = await ask("The file changed on disk while you were editing", body, [
-    { label: "Keep editing", value: "edit" },
+  const theirs = disk.exists && !disk.problem ? [{ label: "Use Version on Disk", value: "theirs" }] : [];
+  const choice = await ask(`“${baseName(path)}” changed on disk while you were editing it.`, body, [
+    { label: "Keep Editing", value: "edit" },
     ...theirs,
-    { label: "Save mine over it", value: "mine" },
+    { label: "Save Yours", value: "mine" },
   ], "edit");
   viewers.forEach((v) => v.destroy());
   if (choice === "mine") return save(disk.version);
@@ -270,20 +310,26 @@ async function diskChanged(disk: app.Document) {
 }
 
 /** Returns whether it is fine to leave the file. */
-async function confirmLeave(saveLabel: string): Promise<boolean> {
+async function confirmLeave(): Promise<boolean> {
   if (!current?.viewer?.dirty) return true;
-  const choice = await ask("Save your changes?", "They will be lost if you do not save them.", [
-    { label: saveLabel, value: "save" },
-    { label: "Don’t save", value: "discard" },
-    { label: "Keep editing", value: "edit" },
+  const choice = await ask(`Do you want to save the changes you made to “${baseName(current.path)}”?`, "Your changes will be lost if you don’t save them.", [
+    { label: "Save", value: "save" },
+    { label: "Don’t Save", value: "discard" },
+    { label: "Cancel", value: "edit" },
   ], "edit");
   return choice === "discard" || (choice === "save" && (await save()));
 }
 
 const close = (cancelled: boolean) =>
   exclusively(async () => {
-    if (cancelled || (await confirmLeave("Save and close"))) await app.finish(cancelled);
+    if (cancelled || (await confirmLeave())) await app.finish(cancelled);
     else await app.keepOpen();
+  });
+
+/** The button says that it saves, so it does not ask. */
+const done = () =>
+  exclusively(async () => {
+    if (!current?.viewer?.dirty || (await save())) await app.finish(false);
   });
 
 const saveNow = () => exclusively(async () => void (await save()));
@@ -301,6 +347,13 @@ function goTo({ line, focus }: { line: number | null; focus: string | null }) {
 
 // The folder
 
+function showSidebar(shown: boolean) {
+  $("#sidebar").hidden = $("#resize").hidden = !shown;
+  if (shown) tree?.focus();
+  else current?.viewer?.view.focus();
+  offer();
+}
+
 const tree = folder === null ? null : new Tree({
   parent: $("#sidebar"),
   list: app.list,
@@ -311,8 +364,9 @@ async function readChanges() {
   const found = await app.changes();
   changes = found ?? [];
   tree!.setChanges(changes);
-  $("#changed").hidden = !found;
-  $("#changed").textContent = changes.length ? `Changed (${changes.length})` : "Changed";
+  $("#filter").hidden = !found;
+  const count = Object.assign(document.createElement("span"), { className: "count", textContent: String(changes.length) });
+  $("#changed").replaceChildren("Changed", ...(changes.length ? [" ", count] : []));
   if (current) await loadOriginal(current);
 }
 
@@ -336,8 +390,8 @@ const refreshChanges = latest(readChanges, 1000);
 
 function filter(onlyChanged: boolean) {
   tree!.onlyChanged = onlyChanged;
-  $("#all").setAttribute("aria-pressed", String(!onlyChanged));
-  $("#changed").setAttribute("aria-pressed", String(onlyChanged));
+  press("#all", !onlyChanged);
+  press("#changed", onlyChanged);
 }
 
 function findFile() {
@@ -365,6 +419,7 @@ function searchFolder() {
   const selection = current?.viewer && !current.env ? current.viewer.selectedText : "";
   openPalette<Item & Place>({
     placeholder: "Search in this folder",
+    code: true,
     initial: selection.includes("\n") ? "" : selection,
     async query(text) {
       const found = await app.search(text);
@@ -394,7 +449,7 @@ function resizeSidebar(event: PointerEvent) {
 
 // Controls
 
-$("#message").textContent = begin.message ?? "Tell it when you are finished here.";
+$("#message").textContent = begin.message ?? "Have a look, and say when you are done.";
 $("#reveal").onclick = () => {
   revealed = !revealed;
   current?.viewer?.revealAll(revealed);
@@ -412,47 +467,77 @@ $("#edit").onclick = () => {
   else void startEditing();
 };
 $("#save").onclick = saveNow;
-$("#done").onclick = () => close(false);
-$("#cancel").onclick = () =>
+$("#done").onclick = done;
+const cancel = () =>
   current?.viewer?.dirty
     ? exclusively(async () => {
-        const choice = await ask("Cancel and lose your unsaved changes?", "Changes you already saved are kept.", [
-          { label: "Keep editing", value: false },
-          { label: "Cancel the request", value: true },
+        const choice = await ask<boolean>("Cancel the request and discard your unsaved changes?", "Changes you already saved are kept.", [
+          { label: "Keep Editing", value: false },
+          { label: "Discard Changes", value: true, destructive: true },
         ], false);
         if (choice) await app.finish(true);
       })
     : close(true);
+$("#cancel").onclick = cancel;
 $("#all").onclick = () => filter(false);
 $("#changed").onclick = () => filter(true);
 $("#resize").onpointerdown = resizeSidebar;
 main.addEventListener("click", followLink);
 
-const shortcuts: Record<string, () => void> = {
-  s: saveNow,
-  f: () => void setPreview(false).then(() => current?.viewer?.openSearch()),
-  C: () => void copyReference().catch((error) => notify(String(error))),
-  "=": () => settings.fontSize++,
-  "+": () => settings.fontSize++,
-  "-": () => settings.fontSize--,
-  "0": () => (settings.fontSize = 13),
-  ...(folder !== null && {
-    p: findFile,
-    F: searchFolder,
-    "[": () => go(back, forward),
-    "]": () => go(forward, back),
-  }),
+/** Everything there is to do here: its name now, or null when it cannot be done, and how. */
+const commands: Record<string, [title: () => string | null, run: () => void]> = {
+  save: [() => current?.viewer ? "Save" : null, saveNow],
+  finish: [() => isRequest ? "Finish Request" : null, done],
+  cancel: [() => isRequest ? "Cancel Request" : null, cancel],
+  undo: [() => "Undo", () => history("undo")],
+  redo: [() => "Redo", () => history("redo")],
+  copyReference: [() => current ? "Copy Reference" : null, () => void copyReference().catch((error) => notify(String(error)))],
+  find: [() => current?.viewer ? "Find…" : null, () => void setPreview(false).then(() => current?.viewer?.run("find"))],
+  findNext: [() => current?.viewer ? "Find Next" : null, () => current?.viewer?.run("findNext")],
+  findPrevious: [() => current?.viewer ? "Find Previous" : null, () => current?.viewer?.run("findPrevious")],
+  edit: [() => current?.viewer ? (current.viewer.editing ? "Stop Editing" : "Edit File") : null, () => $("#edit").click()],
+  sidebar: [() => tree ? ($("#sidebar").hidden ? "Show Sidebar" : "Hide Sidebar") : null, () => showSidebar(!!$("#sidebar").hidden)],
+  changes: [() => $("#diff").hidden ? null : current?.showChanges ? "Hide Changes" : "Show Changes", () => $("#diff").click()],
+  preview: [() => $("#preview").hidden ? null : current?.preview ? "Hide Preview" : "Show Preview", () => $("#preview").click()],
+  values: [() => $("#reveal").hidden ? null : revealed ? "Hide Values" : "Show Values", () => $("#reveal").click()],
+  wrap: [() => settings.wrap ? "Don’t Wrap Lines" : "Wrap Lines", () => (settings.wrap = !settings.wrap)],
+  actualSize: [() => "Actual Size", () => (settings.fontSize = 13)],
+  zoomIn: [() => "Zoom In", () => settings.fontSize++],
+  zoomOut: [() => "Zoom Out", () => settings.fontSize--],
+  back: [() => back.length ? "Back" : null, () => go(back, forward)],
+  forward: [() => forward.length ? "Forward" : null, () => go(forward, back)],
+  findFile: [() => tree ? "Find File…" : null, findFile],
+  searchFolder: [() => tree ? "Search in Folder…" : null, searchFolder],
 };
+
+/** The menu bar has these too, but it is only asked about keys the page leaves alone. */
+const shortcuts: Record<string, string> = {
+  s: "save", Enter: "finish", C: "copyReference", f: "find", "0": "actualSize", "=": "zoomIn", "+": "zoomIn",
+  "-": "zoomOut", "[": "back", "]": "forward", p: "findFile", F: "searchFolder",
+};
+
+function run(command: string) {
+  const isHistory = command === "undo" || command === "redo";
+  if (document.querySelector("dialog") && !isHistory) return;
+  const [title, work] = commands[command]!;
+  if (title() !== null) work();
+}
+
+function history(command: "undo" | "redo") {
+  // Search fields keep their own history.
+  if (document.activeElement instanceof HTMLInputElement) document.execCommand(command);
+  else current?.viewer?.run(command);
+}
 
 window.addEventListener("keydown", (event) => {
   if (document.querySelector("dialog")) return;
   const typing = (event.target as Element).closest("input, [contenteditable=true]");
   if (event.metaKey || event.ctrlKey) {
-    const run = shortcuts[event.shiftKey ? event.key.toUpperCase() : event.key];
-    if (!run || event.altKey) return;
+    const command = shortcuts[event.shiftKey && event.key.length === 1 ? event.key.toUpperCase() : event.key];
+    if (!command || event.altKey || (event.metaKey && event.ctrlKey)) return;
     event.preventDefault();
     event.stopPropagation();
-    run();
+    run(command);
   } else if (event.altKey && event.code === "KeyZ") {
     event.preventDefault();
     settings.wrap = !settings.wrap;
@@ -466,6 +551,7 @@ window.addEventListener("keydown", (event) => {
 
 settings.onChange = () => {
   if (current?.viewer) current.viewer.wrap = settings.wrap;
+  offer();
 };
 
 if (begin.file) {
@@ -473,20 +559,24 @@ if (begin.file) {
   goTo(begin);
   if (!current!.viewer?.editing) current!.viewer?.view.focus();
 } else if (tree) {
-  $("#sidebar").hidden = $("#resize").hidden = false;
+  showSidebar(true);
   await tree.refresh([""]);
   tree.focus();
   void refreshChanges();
   const hint = document.createElement("p");
   hint.className = "hint";
-  hint.textContent = "⌘P finds a file, and ⇧⌘F searches in all of them.";
+  for (const [keys, what] of [["⌘P", "Find File"], ["⇧⌘F", "Search in Folder"]]) {
+    const line = document.createElement("span");
+    line.append(Object.assign(document.createElement("kbd"), { textContent: keys }), what!);
+    hint.append(line);
+  }
   main.append(hint);
 } else {
   const hint = document.createElement("p");
   hint.className = "hint";
   hint.textContent = "Open something to look at, or drop it here.";
   const buttons = [true, false].map((isFolder) => {
-    const button = Object.assign(document.createElement("button"), { textContent: isFolder ? "Open folder" : "Open file" });
+    const button = Object.assign(document.createElement("button"), { textContent: isFolder ? "Open Folder…" : "Open File…" });
     button.onclick = () => void app.choose(isFolder);
     return button;
   });
@@ -498,6 +588,12 @@ if (begin.file) {
 }
 render();
 
+window.addEventListener("blur", () => document.documentElement.toggleAttribute("data-inactive", true));
+window.addEventListener("focus", () => document.documentElement.toggleAttribute("data-inactive", false));
+window.addEventListener("resize", () =>
+  void app.isFullscreen().then((is) => document.documentElement.toggleAttribute("data-fullscreen", is)));
+
+await app.on("command", run);
 await app.on("close", () => void close(false));
 await app.on("goto", goTo);
 await app.on("disk", (disk) => {

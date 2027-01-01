@@ -1,5 +1,5 @@
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from "@codemirror/search";
+import { defaultKeymap, history, historyKeymap, redo, undo } from "@codemirror/commands";
+import { findNext, findPrevious, highlightSelectionMatches, openSearchPanel, search, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorSelection, EditorState, Text, Transaction, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers } from "@codemirror/view";
 import { innerValue, parseEnv } from "./env";
@@ -18,6 +18,14 @@ export interface ViewerOptions {
   /** Called when editing starts or stops, and when the text or dirty state may have changed. */
   onChange?: () => void;
 }
+
+const commands = { undo, redo, findNext, findPrevious, find: openSearchPanel };
+
+/** The search panel writes these in lower case. */
+const phrases = {
+  next: "Next", previous: "Previous", all: "All", "match case": "Match Case", regexp: "Regex", "by word": "Whole Word",
+  replace: "Replace", "replace all": "Replace All",
+};
 
 /** Above this many characters, highlighting costs more than it helps. */
 const MAX_HIGHLIGHTED = 3_000_000;
@@ -42,6 +50,7 @@ export class Viewer {
   private readonly language = new Compartment();
   private readonly changes = new Compartment();
   private changesShown = 0;
+  private highlighted = Promise.resolve();
   /** The text as last loaded or saved. */
   private loaded: Text;
   /** `loaded`, plus an entry added by `focusKey` that the user has not touched. */
@@ -63,9 +72,9 @@ export class Viewer {
           lineNumbers(),
           history(),
           drawSelection(),
-          highlightActiveLine(),
           highlightSelectionMatches(),
           search({ top: true }),
+          EditorState.phrases.of(phrases),
           keymap.of([...searchKeymap, ...historyKeymap, ...defaultKeymap]),
           options.env ? envMask : [],
           options.compareWith === undefined ? [] : markDifferent(options.text, options.compareWith),
@@ -76,7 +85,7 @@ export class Viewer {
       }),
     });
     this.loaded = this.untouched = this.view.state.doc;
-    if (options.path && !options.env && options.text.length < MAX_HIGHLIGHTED) void this.highlight(options.path);
+    if (options.path && !options.env && options.text.length < MAX_HIGHLIGHTED) this.highlighted = this.highlight(options.path);
   }
 
   private async highlight(path: string) {
@@ -92,6 +101,8 @@ export class Viewer {
   /** Shows what changed since `original`, or stops if it is null. */
   async showChanges(original: string | null) {
     const mine = ++this.changesShown;
+    // Removed lines are only highlighted if the language is known by now.
+    if (original !== null) await this.highlighted;
     const extension =
       original === null
         ? []
@@ -104,8 +115,8 @@ export class Viewer {
     if (mine === this.changesShown) this.view.dispatch({ effects: this.changes.reconfigure(extension) });
   }
 
-  openSearch() {
-    openSearchPanel(this.view);
+  run(command: keyof typeof commands) {
+    commands[command](this.view);
   }
 
   /** The selected lines, such as `12` or `12-20`. */
@@ -130,7 +141,7 @@ export class Viewer {
   }
 
   private modeExtension(editing: boolean): Extension {
-    return [EditorState.readOnly.of(!editing), EditorView.editable.of(editing)];
+    return [EditorState.readOnly.of(!editing), EditorView.editable.of(editing), editing ? highlightActiveLine() : []];
   }
 
   get text(): string {

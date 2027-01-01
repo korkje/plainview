@@ -52,7 +52,7 @@ test("folders", { concurrency: 4, timeout: 30_000 }, async (t) => {
     t.test("new files and changes appear by themselves", async (t) => {
       const { waiting, write } = await open(t, `
         await row("fresh.ts");
-        await until(() => $("#changed").textContent === "Changed (2)");
+        await until(() => $("#changed").textContent === "Changed 2");
         $("#changed").click(); (await row("other.ts")).click();
         await showing("const other = 2"); await showing("const other = 3");
         if (!$(".cm-deletedChunk")) return;
@@ -64,7 +64,7 @@ test("folders", { concurrency: 4, timeout: 30_000 }, async (t) => {
     }),
     t.test("a deleted file shows what it held", async (t) => {
       const { waiting } = await open(t, `
-        await until(() => $("#changed").textContent === "Changed (1)");
+        await until(() => $("#changed").textContent === "Changed 1");
         $("#changed").click(); (await row("other.ts")).click(); await showing("const other = 2"); done();`,
         ({ root }) => rm(join(root, "src/other.ts")));
       assert.equal((await waiting).code, 10);
@@ -81,7 +81,7 @@ test("folders", { concurrency: 4, timeout: 30_000 }, async (t) => {
       const { waiting, root } = await open(t, `
         (await row("src")).click(); (await row("other.ts")).click(); await showing("const other");
         $("#edit").click(); await until(() => document.activeElement.isContentEditable); await type("// hi ");
-        (await row(".gitignore")).click(); (await button("Save and continue")).click();
+        (await row(".gitignore")).click(); (await button("Save")).click();
         await at(".gitignore"); done();`);
       const { code, result } = await waiting;
       assert.equal(code, 0);

@@ -6,6 +6,8 @@ export interface Item {
 export interface PaletteOptions<T extends Item> {
   placeholder: string;
   initial?: string;
+  /** Whether the labels are lines from a file. */
+  code?: boolean;
   /** Returns null if the answer is no longer wanted. */
   query: (text: string) => Promise<{ items: T[]; note?: string } | null>;
   onPick: (item: T) => void;
@@ -14,10 +16,10 @@ export interface PaletteOptions<T extends Item> {
 let close: (() => void) | null = null;
 
 /** A search box over the page, with results to choose from. */
-export function openPalette<T extends Item>({ placeholder, initial, query, onPick }: PaletteOptions<T>) {
+export function openPalette<T extends Item>({ placeholder, initial, code, query, onPick }: PaletteOptions<T>) {
   close?.();
   const dialog = document.createElement("dialog");
-  dialog.className = "pv-palette";
+  dialog.className = code ? "pv-palette code" : "pv-palette";
   dialog.setAttribute("aria-label", placeholder);
   const input = document.createElement("input");
   input.placeholder = placeholder;

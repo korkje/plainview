@@ -1,0 +1,162 @@
+//! The menu bar. It belongs to the whole app, but most of its commands act on
+//! the window in front, so that window's page says which ones it can do now.
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use tauri::menu::{AboutMetadata, Menu, MenuBuilder, MenuItem, SubmenuBuilder};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow, Wry};
+
+use crate::{Plainview, choose, quit};
+
+/// What the page calls each command it can do. Those it cannot do are missing.
+pub type Titles = HashMap<String, String>;
+
+struct Command {
+    item: MenuItem<Wry>,
+    /// What it says now, or `None` while it is disabled.
+    shown: Option<String>,
+}
+
+#[derive(Default)]
+pub struct Commands {
+    items: Mutex<HashMap<&'static str, Command>>,
+    /// The label of the window in front.
+    front: Mutex<String>,
+}
+
+pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let mut commands = HashMap::new();
+    let mut command = |id: &'static str, title: &str, keys: Option<&str>| -> tauri::Result<MenuItem<Wry>> {
+        let item = MenuItem::with_id(app, id, title, false, keys)?;
+        commands.insert(id, Command { item: item.clone(), shown: None });
+        Ok(item)
+    };
+    let item = |id, title, keys| MenuItem::with_id(app, id, title, true, keys);
+
+    let main = SubmenuBuilder::new(app, "Plainview")
+        .about(Some(AboutMetadata::default()))
+        .separator()
+        .services()
+        .separator()
+        .hide()
+        .hide_others()
+        .show_all()
+        .separator()
+        // The system's own Quit item would skip the unsaved-changes question.
+        .item(&item("quit", "Quit Plainview", Some("CmdOrCtrl+Q"))?)
+        .build()?;
+    let file = SubmenuBuilder::new(app, "File")
+        .item(&item("open-file", "Open File…", Some("CmdOrCtrl+O"))?)
+        .item(&item("open-folder", "Open Folder…", Some("CmdOrCtrl+Shift+O"))?)
+        .separator()
+        .close_window()
+        .item(&command("save", "Save", Some("CmdOrCtrl+S"))?)
+        .separator()
+        .item(&command("finish", "Finish Request", Some("CmdOrCtrl+Enter"))?)
+        .item(&command("cancel", "Cancel Request", None)?)
+        .build()?;
+    let find = SubmenuBuilder::new(app, "Find")
+        .item(&command("find", "Find…", Some("CmdOrCtrl+F"))?)
+        .item(&command("findNext", "Find Next", Some("CmdOrCtrl+G"))?)
+        .item(&command("findPrevious", "Find Previous", Some("CmdOrCtrl+Shift+G"))?)
+        .build()?;
+    let edit = SubmenuBuilder::new(app, "Edit")
+        .item(&command("undo", "Undo", Some("CmdOrCtrl+Z"))?)
+        .item(&command("redo", "Redo", Some("CmdOrCtrl+Shift+Z"))?)
+        .separator()
+        .cut()
+        .copy()
+        .item(&command("copyReference", "Copy Reference", Some("CmdOrCtrl+Shift+C"))?)
+        .paste()
+        .select_all()
+        .separator()
+        .item(&find)
+        .separator()
+        .item(&command("edit", "Edit File", None)?)
+        .build()?;
+    let view = SubmenuBuilder::new(app, "View")
+        .item(&command("sidebar", "Hide Sidebar", Some("Ctrl+Cmd+S"))?)
+        .separator()
+        .item(&command("changes", "Show Changes", None)?)
+        .item(&command("preview", "Show Preview", None)?)
+        .item(&command("values", "Show Values", None)?)
+        .item(&command("wrap", "Wrap Lines", None)?)
+        .separator()
+        .item(&command("actualSize", "Actual Size", Some("CmdOrCtrl+0"))?)
+        .item(&command("zoomIn", "Zoom In", Some("CmdOrCtrl+="))?)
+        .item(&command("zoomOut", "Zoom Out", Some("CmdOrCtrl+-"))?)
+        .separator()
+        .fullscreen()
+        .build()?;
+    let go = SubmenuBuilder::new(app, "Go")
+        .item(&command("back", "Back", Some("CmdOrCtrl+["))?)
+        .item(&command("forward", "Forward", Some("CmdOrCtrl+]"))?)
+        .separator()
+        .item(&command("findFile", "Find File…", Some("CmdOrCtrl+P"))?)
+        .item(&command("searchFolder", "Search in Folder…", Some("CmdOrCtrl+Shift+F"))?)
+        .build()?;
+    let window =
+        SubmenuBuilder::new(app, "Window").minimize().maximize().separator().bring_all_to_front().build()?;
+    let help = SubmenuBuilder::new(app, "Help").item(&item("help", "Plainview Help", None::<&str>)?).build()?;
+    #[cfg(target_os = "macos")]
+    {
+        // The system adds the list of windows, and a search for commands.
+        window.set_as_windows_menu_for_nsapp()?;
+        help.set_as_help_menu_for_nsapp()?;
+    }
+    *lock(&app.state::<Commands>().items) = commands;
+    MenuBuilder::new(app).items(&[&main, &file, &edit, &view, &go, &window, &help]).build()
+}
+
+pub fn chosen(app: &AppHandle, id: &str) {
+    match id {
+        "quit" => quit(app),
+        "open-file" => choose(app, false),
+        "open-folder" => choose(app, true),
+        "help" => drop(crate::commands::open_link("https://plainview.ola.dev/getting-started/".into())),
+        _ => {
+            let front = lock(&app.state::<Commands>().front).clone();
+            let _ = app.emit_to(&front, "command", id);
+        }
+    }
+}
+
+/// Call when a window comes to the front.
+pub fn focused(app: &AppHandle, label: &str) {
+    *lock(&app.state::<Commands>().front) = label.into();
+    update(app);
+}
+
+/// Makes the menu match the window in front, if there is one.
+pub fn update(app: &AppHandle) {
+    let commands = app.state::<Commands>();
+    let front = lock(&commands.front).clone();
+    let titles = app.state::<Plainview>().windows().get(&front).map(|w| w.menu.clone()).unwrap_or_default();
+    let mut changed = Vec::new();
+    for (id, command) in lock(&commands.items).iter_mut() {
+        let title = titles.get(*id).cloned();
+        if command.shown != title {
+            changed.push((command.item.clone(), title.clone()));
+            command.shown = title;
+        }
+    }
+    // Without the lock, because this waits for the main thread.
+    for (item, title) in changed {
+        if let Some(title) = &title {
+            let _ = item.set_text(title);
+        }
+        let _ = item.set_enabled(title.is_some());
+    }
+}
+
+#[tauri::command(async)]
+pub fn set_menu(app: AppHandle, window: WebviewWindow, state: State<Plainview>, titles: Titles) -> Result<(), String> {
+    state.with(&window, |w| w.menu = titles)?;
+    update(&app);
+    Ok(())
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}

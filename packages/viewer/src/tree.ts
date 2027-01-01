@@ -27,7 +27,7 @@ interface Row {
   change?: Change;
 }
 
-const ROW = 24;
+const ROW = 26;
 const MARKS = { added: "A", modified: "M", deleted: "D" };
 const join = (folder: string, name: string) => (folder ? `${folder}/${name}` : name);
 const parentOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0));
@@ -182,7 +182,7 @@ export class Tree {
     dom.dataset.index = String(index);
     dom.title = row.path;
     dom.style.top = `${index * ROW}px`;
-    dom.style.paddingLeft = `${8 + row.depth * 14}px`;
+    dom.style.paddingLeft = `${6 + row.depth * 14}px`;
     dom.setAttribute("role", "treeitem");
     dom.setAttribute("aria-level", String(row.depth + 1));
     dom.setAttribute("aria-selected", String(row.path === this.current));
@@ -191,7 +191,7 @@ export class Tree {
     dom.classList.toggle("ignored", row.ignored);
     dom.classList.toggle("active", row.path === this.active);
     if (row.change) dom.classList.add(row.change.kind);
-    else if (row.folder && this.changedFolders.has(row.path)) dom.classList.add("modified");
+    else if (row.folder && this.changedFolders.has(row.path)) dom.classList.add("contains-changes");
     const name = document.createElement("span");
     name.className = "name";
     name.textContent = row.name;

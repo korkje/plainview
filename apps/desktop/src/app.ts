@@ -67,6 +67,11 @@ export const accept = (version: string) => invoke<boolean>("accept", { version }
 export const finish = (cancelled: boolean) => invoke<void>("finish", { cancelled });
 /** Tells the app, so that quitting asks first. */
 export const setUnsaved = (unsaved: boolean) => invoke<void>("set_unsaved", { unsaved });
+/** Gives the menu bar the name of each command that can be used now. */
+export const setMenu = (titles: Record<string, string>) => invoke<void>("set_menu", { titles });
+/** The middle of the system's window buttons from the top, and their end from the left, if they lie over the page. */
+export const windowButtons = () => invoke<[middle: number, end: number] | null>("window_buttons");
+export const isFullscreen = () => getCurrentWebviewWindow().isFullscreen();
 export const keepOpen = () => invoke<void>("keep_open");
 
 interface Events {
@@ -76,6 +81,8 @@ interface Events {
   changed: null;
   folders: { folders: string[] };
   close: null;
+  /** Chosen in the menu bar. */
+  command: string;
   withdrawn: null;
   goto: { line: number | null; focus: string | null };
 }

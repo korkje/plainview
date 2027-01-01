@@ -18,7 +18,7 @@ pub fn all() -> impl Fn(Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         start, open_file, image, save, accept, finish, keep_open, choose, list, index, find, search, changes,
         committed, open_link,
-        set_unsaved, terminate
+        set_unsaved, crate::menu::set_menu, terminate, press, window_buttons
     ]
 }
 
@@ -125,6 +125,8 @@ fn finish(window: WebviewWindow, state: State<Plainview>, cancelled: bool) -> Re
 
 #[tauri::command]
 fn set_unsaved(window: WebviewWindow, state: State<Plainview>, unsaved: bool) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    crate::macos::set_edited(&window, unsaved);
     state.with(&window, |w| w.unsaved = unsaved)
 }
 
@@ -132,7 +134,27 @@ fn set_unsaved(window: WebviewWindow, state: State<Plainview>, unsaved: bool) ->
 #[tauri::command]
 fn terminate() {
     #[cfg(all(feature = "e2e", target_os = "macos"))]
-    crate::terminate::terminate();
+    crate::macos::terminate();
+}
+
+/// Lets a test press a key with ⌘ held, as the system reports it.
+#[tauri::command]
+fn press(window: WebviewWindow, key: String) {
+    #[cfg(all(feature = "e2e", target_os = "macos"))]
+    crate::macos::press(&window, &key);
+    let _ = (window, key);
+}
+
+/// See `macos::window_buttons`. Null where the system draws the whole title bar.
+#[tauri::command]
+fn window_buttons(window: WebviewWindow) -> Option<(f64, f64)> {
+    #[cfg(target_os = "macos")]
+    return crate::macos::window_buttons(&window);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = window;
+        None
+    }
 }
 
 #[tauri::command]
@@ -185,7 +207,7 @@ fn committed(window: WebviewWindow, state: State<Plainview>, path: String) -> Re
 
 /// Opens a web page in the browser.
 #[tauri::command(async)]
-fn open_link(url: String) -> Result<()> {
+pub fn open_link(url: String) -> Result<()> {
     let url = tauri::Url::parse(&url).map_err(|e| e.to_string())?;
     if !matches!(url.scheme(), "http" | "https") {
         return Err("Only web links can be opened".into());

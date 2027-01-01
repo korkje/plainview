@@ -1,8 +1,9 @@
 //! The desktop app: one process, one window per open file or folder.
 
 mod commands;
+mod menu;
 #[cfg(target_os = "macos")]
-mod terminate;
+mod macos;
 mod watch;
 
 use std::collections::HashMap;
@@ -17,7 +18,6 @@ use plainview_core::requests::{Requests, Status};
 use plainview_core::server;
 use plainview_core::session::Session;
 use serde::Serialize;
-use tauri::menu::{AboutMetadata, Menu, MenuBuilder, MenuItem, SubmenuBuilder};
 use tauri::{
     AppHandle, DragDropEvent, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
@@ -34,6 +34,8 @@ struct Window {
     /// Whether the user changed a file they have since left.
     saved_earlier: bool,
     unsaved: bool,
+    /// What the menu bar offers while this window is in front.
+    menu: menu::Titles,
     /// Whether the page has loaded and can answer events.
     ready: bool,
 }
@@ -215,6 +217,9 @@ fn build(app: &AppHandle) -> Result<(String, WebviewWindow), String> {
         .visible(false)
         .min_inner_size(420.0, 260.0)
         .on_navigation(|url| url.scheme() == "tauri" || (cfg!(debug_assertions) && url.host_str() == Some("localhost")));
+    // The page draws the title bar, behind the system's own buttons.
+    #[cfg(target_os = "macos")]
+    let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
     #[cfg(feature = "e2e")]
     let builder = match std::env::var("PLAINVIEW_E2E_SCRIPT").map(std::fs::read_to_string) {
         Ok(Ok(script)) => {
@@ -308,27 +313,6 @@ fn window_closed(app: &AppHandle, label: &str) {
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 }
 
-fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
-    let item = |id, text, keys| MenuItem::with_id(app, id, text, true, Some(keys));
-    // The system's own Quit item would skip the unsaved-changes question.
-    let quit = item("quit", "Quit Plainview", "CmdOrCtrl+Q")?;
-    let open_file = item("open-file", "Open File…", "CmdOrCtrl+O")?;
-    let open_folder = item("open-folder", "Open Folder…", "CmdOrCtrl+Shift+O")?;
-    let main = SubmenuBuilder::new(app, "Plainview")
-        .about(Some(AboutMetadata::default()))
-        .separator()
-        .hide()
-        .hide_others()
-        .separator()
-        .item(&quit)
-        .build()?;
-    let file =
-        SubmenuBuilder::new(app, "File").items(&[&open_file, &open_folder]).separator().close_window().build()?;
-    let edit = SubmenuBuilder::new(app, "Edit").cut().copy().paste().select_all().build()?;
-    let window = SubmenuBuilder::new(app, "Window").minimize().fullscreen().build()?;
-    MenuBuilder::new(app).items(&[&main, &file, &edit, &window]).build()
-}
-
 fn main() {
     let server = match server::bind() {
         Ok(Some(server)) => server,
@@ -343,13 +327,9 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Plainview::default())
-        .menu(menu)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "quit" => quit(app),
-            "open-file" => choose(app, false),
-            "open-folder" => choose(app, true),
-            _ => {}
-        })
+        .manage(menu::Commands::default())
+        .menu(menu::build)
+        .on_menu_event(|app, event| menu::chosen(app, event.id().as_ref()))
         .invoke_handler(commands::all())
         .on_window_event(|window, event| {
             let app = window.app_handle();
@@ -362,7 +342,11 @@ fn main() {
                     }
                 }
                 WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => open_all(app, paths.clone()),
-                WindowEvent::Destroyed => window_closed(app, window.label()),
+                WindowEvent::Focused(true) => menu::focused(app, window.label()),
+                WindowEvent::Destroyed => {
+                    window_closed(app, window.label());
+                    menu::update(app);
+                }
                 _ => {}
             }
         })
@@ -373,7 +357,7 @@ fn main() {
             let handle = app.handle().clone();
             std::thread::spawn(move || watch::open_files(handle));
             #[cfg(target_os = "macos")]
-            terminate::protect(app.handle());
+            macos::protect(app.handle());
             if !background {
                 // Files opened from the system arrive just after the app starts.
                 let handle = app.handle().clone();
