@@ -20,7 +20,8 @@ const url = new URL(Astro.url.pathname, Astro.site);
     <meta name="color-scheme" content="light dark" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:image" content={new URL("/shots/code-light.png", Astro.site)} />
+    <meta property="og:image" content={new URL("/share.png", Astro.site)} />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="canonical" href={url} />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <script is:inline src="/theme.js"></script>

@@ -2,16 +2,21 @@ import { Box, Button, Code, Container, Flex, Grid, Heading, Section, Table, Text
 import type { ReactNode } from "react";
 import { Page, REPO } from "./Page";
 
-function Shot({ name, alt, width, height, eager }: { name: string; alt: string; width: number; height: number; eager?: boolean }) {
+/** Phones get a picture of a narrow window, because a wide one is too small to read there. */
+function Shot({ name, alt, height, narrow, eager }: { name: string; alt: string; height: number; narrow: number; eager?: boolean }) {
+  const phone = "(max-width: 600px)";
+  const dark = "(prefers-color-scheme: dark)";
   return (
     <picture>
-      <source srcSet={`/shots/${name}-dark.png`} media="(prefers-color-scheme: dark)" />
-      <img className="shot" src={`/shots/${name}-light.png`} alt={alt} width={width} height={height} loading={eager ? "eager" : "lazy"} />
+      <source srcSet={`/shots/${name}-phone-dark.png`} media={`${phone} and ${dark}`} width={380} height={narrow} />
+      <source srcSet={`/shots/${name}-phone-light.png`} media={phone} width={380} height={narrow} />
+      <source srcSet={`/shots/${name}-dark.png`} media={dark} />
+      <img className="shot" src={`/shots/${name}-light.png`} alt={alt} width={1000} height={height} loading={eager ? "eager" : "lazy"} />
     </picture>
   );
 }
 
-const Terminal = ({ children }: { children: ReactNode }) => <pre className="terminal" tabIndex={0}><code>{children}</code></pre>;
+const Terminal = ({ children }: { children: ReactNode }) => <pre className="terminal"><code>{children}</code></pre>;
 
 const List = ({ title, items }: { title: string; items: string[] }) => (
   <Box>
@@ -46,7 +51,7 @@ export function Home() {
           </Flex>
           <Text as="p" size="2" color="gray" mt="4">For macOS so far. No downloads yet, so you build it yourself.</Text>
         </Section>
-        <Shot eager name="code" width={1000} height={560} alt="Plainview with a file tree on the left and a TypeScript file on the right" />
+        <Shot eager name="code" height={400} narrow={440} alt="Plainview with a file tree on the left and a TypeScript file on the right" />
 
         <Section size="3">
           <Heading as="h2" size="7" mb="3">Your agent can hand you a file</Heading>
@@ -54,7 +59,7 @@ export function Home() {
             When it needs a secret or a second opinion, it runs one command. You get a window, and the agent waits.
           </Text>
           <Terminal>plainview .env --wait --focus STRIPE_KEY --message "Paste your Stripe test key"</Terminal>
-          <Box my="5"><Shot name="env" width={1000} height={400} alt="A .env file with the request on top, the Stripe key ready to edit, and every other value hidden" /></Box>
+          <Box my="5"><Shot name="env" height={300} narrow={380} alt="A .env file with the request on top, the Stripe key ready to edit, and every other value hidden" /></Box>
           <Text as="p" size="4" color="gray" mb="5" className="lead">
             Save, and it learns which keys changed. The values never pass through the chat.
           </Text>
@@ -68,7 +73,7 @@ export function Home() {
             List the files that differ from the last commit, and read the changes where they happened. Files reload by
             themselves while an agent is working.
           </Text>
-          <Shot name="diff" width={1000} height={560} alt="A list of changed files, and a file with its removed and added lines marked" />
+          <Shot name="diff" height={400} narrow={420} alt="A list of changed files, and a file with its removed and added lines marked" />
         </Section>
 
         <Section size="3">
