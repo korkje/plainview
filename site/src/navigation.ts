@@ -14,10 +14,17 @@ document.addEventListener("astro:before-swap", (event) => {
   const content = find(selector);
   const newContent = find(selector, next);
   if (!content || !newContent) return;
+  // The browser's own transition animates a picture of the page. In Safari on phones it
+  // ends above the toolbar, so what is behind the toolbar would blink.
+  event.viewTransition.ready.catch(() => {});
+  event.viewTransition.skipTransition();
   event.swap = () => {
     swapFunctions.deselectScripts(next);
     swapFunctions.swapHeadElements(next);
     content.replaceWith(newContent);
+    if (matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+      newContent.animate({ opacity: [0, 1] }, { duration: 180, easing: "ease-out" });
+    }
   };
 });
 

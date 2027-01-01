@@ -52,19 +52,10 @@ body { margin: 0; background: inherit; }
 /* The lighter hover colour of the theme leaves white text hard to read. */
 .dark .rt-Button.rt-variant-solid:hover { background: #405fd0; }
 
-/* Moving between pages: the new content fades in on top of the old, which stays in
-   full until it is covered. The header and the menu are left out of the fade. */
-header { view-transition-name: header; }
-.menu { view-transition-name: menu; }
-::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; mix-blend-mode: normal; }
-::view-transition-old(header), ::view-transition-old(menu) { display: none; }
-
 @media (prefers-reduced-motion: no-preference) {
-  ::view-transition-new(root), ::view-transition-new(menu):only-child { animation: appear 0.18s ease-out both; }
   .rt-Button { transition: background-color 0.15s, scale 0.15s; }
   .rt-Button:active { scale: 0.97; }
 }
-@keyframes appear { from { opacity: 0; } }
 @keyframes drop { from { translate: 0 -6px; } }
 
 html { color-scheme: light; }
