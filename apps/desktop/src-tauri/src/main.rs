@@ -311,6 +311,8 @@ fn quit(app: &AppHandle) {
     }
 }
 
+// The last `return` is needed where macOS code follows it.
+#[cfg_attr(not(target_os = "macos"), allow(clippy::needless_return))]
 fn window_closed(app: &AppHandle, label: &str) {
     let state = app.state::<Plainview>();
     let (closed, empty) = {

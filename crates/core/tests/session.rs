@@ -126,7 +126,7 @@ fn a_missing_env_file_is_created_privately() {
     {
         // One entry, and nothing inherited from the folder.
         let permissions = windows::permissions(&path);
-        assert!(permissions.starts_with("P") && permissions.matches('(').count() == 1, "{permissions}");
+        assert!(permissions.len() == 1 && !permissions[0].contains("(I)"), "{permissions:?}");
     }
     assert_eq!(session.changed_keys().unwrap(), ["A"]);
     assert!(Session::open(&dir.path().join("missing.txt")).is_err());
@@ -153,11 +153,12 @@ mod windows {
         String::from_utf8_lossy(&output.stdout).into_owned()
     }
 
-    /// The access list of a file, as SDDL.
-    pub fn permissions(path: &Path) -> String {
-        let script = format!("(Get-Acl -LiteralPath '{}').Sddl", path.display());
-        let sddl = run("powershell", &["-NoProfile", "-Command", &script]);
-        sddl.trim().split_once("D:").unwrap().1.to_string()
+    /// Who may do what with a file, one entry per line. Inherited ones have `(I)`.
+    pub fn permissions(path: &Path) -> Vec<String> {
+        let name = path.to_str().unwrap();
+        let listed = run("icacls", &[name]).replace(name, "");
+        let entries = listed.lines().map(str::trim).filter(|line| line.contains(":("));
+        entries.map(String::from).collect()
     }
 
     fn count(folder: &Path) -> usize {
