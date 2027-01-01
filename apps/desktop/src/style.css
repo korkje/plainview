@@ -127,8 +127,6 @@ kbd { min-width: 36px; font: inherit; color: var(--text); text-align: right; }
 .cm-editor .cm-scroller { font: var(--code-size)/1.6 var(--mono); cursor: text; }
 .cm-editor .cm-content { padding: 10px 0; user-select: text; }
 .cm-editor .cm-line { padding: 0 16px 0 10px; }
-/* What is wrapped starts as far in as its line, but leaves room for text in a narrow window. */
-.cm-editor .pv-indented { --in: min(var(--indent), 30cqw); padding-left: calc(10px + var(--in)); text-indent: calc(-1 * var(--in)); }
 .cm-editor .cm-gutters { background: var(--bg); color: var(--faint); border: 0; }
 .cm-editor .cm-lineNumbers .cm-gutterElement { min-width: 44px; padding: 0 8px 0 12px; }
 .cm-editor .cm-activeLine { background: var(--hover); }
@@ -150,6 +148,8 @@ html .cm-editor.cm-merge-b .cm-changedLine { background: light-dark(rgb(44 140 7
 html .cm-editor .cm-insertedLine { text-decoration: none; }
 html .cm-editor .cm-deletedChunk { padding: 0; background: light-dark(rgb(200 50 40 / 0.07), rgb(255 110 100 / 0.09)); }
 html .cm-editor .cm-deletedChunk .cm-deletedLine { padding: 0 16px 0 10px; }
+/* What is wrapped starts as far in as its line, but leaves room for text in a narrow window. */
+html .cm-editor .cm-content .pv-indented { --in: min(var(--indent), 30cqw); padding-left: calc(10px + var(--in)); text-indent: calc(-1 * var(--in)); }
 html .cm-editor.cm-merge-b .cm-changedText { background: light-dark(rgb(44 140 70 / 0.2), rgb(100 200 130 / 0.22)); border-radius: 2px; }
 html .cm-editor .cm-deletedChunk .cm-deletedText { background: light-dark(rgb(200 50 40 / 0.18), rgb(255 110 100 / 0.24)); border-radius: 2px; text-decoration: line-through 1px; }
 html .cm-editor :is(.cm-changedText, .cm-deletedText) .pv-number { color: light-dark(#874007, #e5b583); }

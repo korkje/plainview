@@ -50,6 +50,9 @@ export async function setup(t, script, contents = "A=1\r\nB=secret2 # note\r\n")
     ${script} })();`);
   const slot = takeSlot(t);
   const env = { ...process.env, PLAINVIEW_E2E_SLOT: String(slot), PLAINVIEW_RUNTIME_DIR: runtime, PLAINVIEW_E2E_SCRIPT: page };
+  // Apps otherwise share one browser process on Windows, and one that starts
+  // while it is shutting down stays blank.
+  if (process.platform === "win32") env.WEBVIEW2_USER_DATA_FOLDER = join(runtime, "webview");
   const run = (...args) =>
     new Promise((done) => {
       const child = spawn(bin, args, { env, timeout: 20_000 });
@@ -76,7 +79,10 @@ export async function setup(t, script, contents = "A=1\r\nB=secret2 # note\r\n")
       if (error.code !== "ESRCH") throw error; // It has already quit.
     }
     // Windows takes a moment to let go of a stopped program's files.
-    await rm(dir, { recursive: true, maxRetries: 20, retryDelay: 100 });
+    await rm(dir, { recursive: true, maxRetries: 20, retryDelay: 100 }).catch((error) => {
+      // The browser's own processes can outlive the app and hold their files.
+      if (process.platform !== "win32") throw error;
+    });
   });
   return { dir, file, run, env, read: () => readFile(file, "utf8") };
 }

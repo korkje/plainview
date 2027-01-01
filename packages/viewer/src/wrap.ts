@@ -1,14 +1,16 @@
 import { RangeSetBuilder, countColumn, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 
+/** How far in a line starts, in columns. */
+const indentOf = (text: string, tabSize: number) => countColumn(/^[ \t]*(?=[^ \t])/.exec(text)?.[0] ?? "", tabSize);
+
 function indents({ state, visibleRanges }: EditorView): DecorationSet {
   const marks = new RangeSetBuilder<Decoration>();
   for (const { from, to } of visibleRanges) {
     for (let at = from; at <= to; ) {
       const line = state.doc.lineAt(at);
-      const space = /^[ \t]*/.exec(line.text)![0];
-      if (space && space.length < line.length) {
-        const columns = countColumn(space, state.tabSize);
+      const columns = indentOf(line.text, state.tabSize);
+      if (columns) {
         marks.add(line.from, line.from, Decoration.line({ class: "pv-indented", attributes: { style: `--indent: ${columns}ch` } }));
       }
       at = line.to + 1;
@@ -25,6 +27,16 @@ export const wrapLines: Extension = [
       decorations: DecorationSet;
       constructor(view: EditorView) {
         this.decorations = indents(view);
+        this.docViewUpdate(view);
+      }
+      /** Removed lines are not part of the text, so they are out of reach for decorations. */
+      docViewUpdate({ contentDOM, state }: EditorView) {
+        for (const line of contentDOM.querySelectorAll<HTMLElement>(".cm-deletedLine:not(.pv-indented)")) {
+          const columns = indentOf(line.textContent ?? "", state.tabSize);
+          if (!columns) continue;
+          line.classList.add("pv-indented");
+          line.style.setProperty("--indent", `${columns}ch`);
+        }
       }
       update({ view, docChanged, viewportChanged }: ViewUpdate) {
         if (docChanged || viewportChanged) this.decorations = indents(view);
