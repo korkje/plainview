@@ -81,6 +81,7 @@ export const windowButtons = () =>
   invoke<{ over: [middle: number, end: number] } | { draw: string } | null>("window_buttons");
 export const isFullscreen = () => getCurrentWebviewWindow().isFullscreen();
 export const isMaximized = () => getCurrentWebviewWindow().isMaximized();
+export const startDragging = () => getCurrentWebviewWindow().startDragging();
 export const minimize = () => getCurrentWebviewWindow().minimize();
 export const toggleMaximize = () => getCurrentWebviewWindow().toggleMaximize();
 export const keepOpen = () => invoke<void>("keep_open");
