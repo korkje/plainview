@@ -1,17 +1,52 @@
-# Publishes the packages once the draft release that package.yml made is published.
+# A version tag releases plainview: installers on GitHub, and packages on crates.io
+# and npm. Nothing goes out before all installers are built, tried and signed.
+# Starting this by hand on main is a rehearsal, which stops there.
+#
 # Uses trusted publishing: GitHub proves who it is to npm
 # and crates.io, so no tokens are stored. Each registry must list this file and
 # the `release` environment as a trusted publisher of the package.
 name: Release
 on:
-  release:
-    types: [published]
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
 
 permissions:
   contents: read
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: github.ref_type == 'tag'
+        name: The tag matches the version
+        run: cargo metadata --no-deps --format-version 1 | jq -e --arg v "${GITHUB_REF_NAME#v}" 'all(.packages[]; .version == $v)'
+      - run: cargo test --locked
+  installers:
+    uses: ./.github/workflows/package.yml
+    # For the signing keys, which belong to an environment.
+    secrets: inherit
+  draft:
+    if: github.ref_type == 'tag'
+    needs: [check, installers]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: files
+          pattern: plainview-*
+          merge-multiple: true
+      # Some of them are in folders.
+      - run: find files -type f -print0 | xargs -0 gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
   crates:
+    needs: draft
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -21,9 +56,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: The tag matches the version
-        run: cargo metadata --no-deps --format-version 1 | jq -e --arg v "${GITHUB_REF_NAME#v}" 'all(.packages[]; .version == $v)'
-      - run: cargo test --locked
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
       - run: cargo publish --locked -p plainview-core -p plainview
@@ -48,3 +80,13 @@ jobs:
         working-directory: packages/npm
       - run: npm publish --access public
         working-directory: packages/npm
+  # Last, so that the downloads and the packages become public together.
+  publish:
+    needs: npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+        env:
+          GH_TOKEN: ${{ github.token }}
