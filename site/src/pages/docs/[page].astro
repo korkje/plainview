@@ -23,6 +23,6 @@ const { Content } = await render(entry);
 const description = /^# .+\n+([^\n#]+)/.exec(entry.body ?? "")?.[1] ?? title;
 ---
 
-<Html title={`${title} | Plainview`} description={description}>
+<Html title={`${title} | plainview`} description={description}>
   <Docs pages={menu} current={Astro.params.page}><Content /></Docs>
 </Html>

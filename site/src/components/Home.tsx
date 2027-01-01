@@ -39,11 +39,11 @@ export function Home() {
   return (
     <Page>
       <Container size="3" px="4">
-        <Section size="2" pb="6">
+        <Section size="2" pb="6" className="rise">
           <Heading size={{ initial: "8", sm: "9" }} mb="4">Just the code, please.</Heading>
           <Text as="p" size={{ initial: "4", sm: "5" }} color="gray" className="lead">
-            Open a file, review a change or fix a value. Plainview is a small, fast code viewer that your agent can
-            open for you.
+            Open a file, review a change or fix a value, in a small, fast code viewer that your agent can
+            open for you too.
           </Text>
           <Flex gap="3" mt="5" wrap="wrap">
             <Button size="3" asChild><a href="/docs/getting-started/">Get started</a></Button>
@@ -51,7 +51,7 @@ export function Home() {
           </Flex>
           <Text as="p" size="2" color="gray" mt="4">For macOS so far. No downloads yet, so you build it yourself.</Text>
         </Section>
-        <Shot eager name="code" height={400} narrow={440} alt="Plainview with a file tree on the left and a TypeScript file on the right" />
+        <Shot eager name="code" height={400} narrow={440} alt="plainview with a file tree on the left and a TypeScript file on the right" />
 
         <Section size="3">
           <Heading as="h2" size="7" mb="3">Your agent can hand you a file</Heading>

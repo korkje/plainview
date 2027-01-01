@@ -6,16 +6,20 @@ export const REPO = "https://github.com/korkje/plainview";
 export function Page({ children }: { children?: ReactNode }) {
   return (
     <Theme accentColor="indigo" grayColor="slate" radius="medium">
-      <Flex direction="column" minHeight="100vh">
+      <Flex direction="column" minHeight="100dvh">
         <Container size="3" px="4" flexGrow="0" asChild>
           <header>
             <Flex align="center" justify="between" py="4">
               <Link href="/" color="gray" highContrast underline="none" weight="bold" size="4">
                 <Flex align="center" gap="2">
-                  <svg viewBox="0 0 16 16" width="22" height="22" fill="currentColor" aria-hidden="true">
-                    <path fillRule="evenodd" d="M2 1H12.5Q14 1 14 2.5V9.5Q14 11 12.5 11H5.5V15H2ZM5.5 4.25H10.5V7.75H5.5Z" />
+                  <svg className="mark" viewBox="0 1 16 14" width="26" height="22.75" aria-hidden="true">
+                    <mask id="v" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16">
+                      <path d="M6.2 7.8L9.6 14.2L14.9 3" pathLength="1" fill="none" stroke="#fff" strokeWidth="4.2" />
+                    </mask>
+                    <path fill="currentColor" fillRule="evenodd" d="M.5 14V1.5H5A3.75 3.75 0 0 1 5 9H3.3V14ZM3.3 3.9V6.6H4.9A1.35 1.35 0 0 0 4.9 3.9Z" />
+                    <path className="v" mask="url(#v)" d="M5.8 10Q7.3 9.8 8.3 8.8L9.7 11.5L12.8 4.5H15.8L11.1 14H8Z" />
                   </svg>
-                  Plainview
+                  plainview
                 </Flex>
               </Link>
               <Flex gap="5" asChild>
