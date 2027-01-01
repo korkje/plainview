@@ -20,7 +20,7 @@ pub fn all() -> impl Fn(Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
         start, ready, open_file, image, save, accept, finish, keep_open, choose, list, index, find, search, changes,
         committed, open_link,
         set_unsaved, crate::menu::set_menu, crate::menu::show_menu, crate::terminal::command_missing,
-        crate::terminal::install_command, terminate, press, may_log_out, hand_over, sheet, note, window_buttons
+        crate::terminal::install_command, maximize_button, terminate, press, may_log_out, hand_over, sheet, click_maximize, note, window_buttons
     ]
 }
 
@@ -205,6 +205,18 @@ fn sheet(window: WebviewWindow, press: Option<String>) -> Vec<String> {
     }
 }
 
+/// Lets a test click the maximize button as Windows does.
+#[tauri::command]
+fn click_maximize(window: WebviewWindow) -> bool {
+    #[cfg(all(feature = "e2e", windows))]
+    return crate::maximize::click(&window);
+    #[cfg(not(all(feature = "e2e", windows)))]
+    {
+        let _ = window;
+        false
+    }
+}
+
 /// Lets a test ask what Windows does before logging off.
 #[tauri::command]
 fn may_log_out(window: WebviewWindow) -> bool {
@@ -240,6 +252,13 @@ fn window_buttons(window: WebviewWindow) -> Option<Buttons> {
         let layout = ":minimize,maximize,close".into();
         Some(Buttons::Draw(layout))
     }
+}
+
+#[tauri::command]
+fn maximize_button(window: WebviewWindow, place: Option<[i32; 4]>) {
+    #[cfg(windows)]
+    crate::maximize::place(&window, place);
+    let _ = (window, place);
 }
 
 #[tauri::command]

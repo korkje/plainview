@@ -79,6 +79,17 @@ test("requests", options, async (t) => {
         if (before && !unsaved && await may()) $("#done").click(); else $("#cancel").click();`);
       assert.equal((await run(file, "--wait", "--focus", "A")).code, 0);
     }),
+    t.test("Windows knows the maximize button", { skip: process.platform !== "win32" }, async (t) => {
+      const { file, run } = await setup(t, `
+        const click = () => window.__TAURI_INTERNALS__.invoke("click_maximize");
+        const maximized = () => "maximized" in document.documentElement.dataset;
+        await sleep(300);
+        const known = await click(); await until(maximized);
+        await sleep(300);
+        const again = await click(); await until(() => !maximized());
+        if (known && again) $("#done").click(); else $("#cancel").click();`);
+      assert.equal((await run(file, "--wait")).code, 10);
+    }),
     // macOS does this itself, through events that a test cannot send.
     t.test("starting the app again opens the file in the running app", { skip: process.platform === "darwin" }, async (t) => {
       const { dir, file, run, env } = await setup(t, `
