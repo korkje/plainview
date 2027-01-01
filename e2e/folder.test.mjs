@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { MOD, project, setup } from "./app.mjs";
+import { MOD, project, setup, together } from "./app.mjs";
 
 // A scenario that works ends with Done (10 or 0). One that does not times out,
 // because the page waits for something that never comes.
@@ -24,7 +24,7 @@ async function open(t, script, prepare = async () => {}) {
   return { ...files, waiting };
 }
 
-test("folders", { concurrency: 4, timeout: 30_000 }, async (t) => {
+test("folders", { concurrency: together, timeout: 120_000 }, async (t) => {
   await Promise.all([
     t.test("the tree opens folders and files, with highlighting", async (t) => {
       const { waiting } = await open(t, `

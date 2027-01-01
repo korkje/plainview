@@ -43,6 +43,19 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm e2e:build
       - run: cargo clippy --locked -p plainview-app --features e2e -- -D warnings
+      - name: Diagnose (temporary)
+        if: runner.os == 'Linux'
+        run: |
+          env | grep -E '^(DBUS|XDG|DISPLAY)' || true
+          echo 'A=1' > /tmp/probe.env
+          xvfb-run -a -s "-screen 0 1280x800x24" sh -c '
+            target/debug/plainview-app --background > app.log 2>&1 &
+            sleep 1
+            time target/debug/plainview /tmp/probe.env --detach
+            for t in 3 12 30; do sleep $t; import -window root shot-$t.png; done
+            ps aux | grep -iE "plainview|webkit|portal" | grep -v grep | cut -c1-200
+            kill $!'
+          cat app.log
       - if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1920x1080x24" pnpm e2e
       - if: runner.os == 'Windows'
@@ -64,7 +77,9 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: screenshot-${{ runner.os }}
-          path: screenshot.png
+          path: |
+            screenshot.png
+            shot-*.png
   viewer:
     runs-on: ubuntu-latest
     steps:

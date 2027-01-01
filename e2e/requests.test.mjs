@@ -4,9 +4,9 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
-import { app, MOD, SECRET, setup } from "./app.mjs";
+import { app, MOD, SECRET, setup, together } from "./app.mjs";
 
-const options = { concurrency: 4, timeout: 30_000 };
+const options = { concurrency: together, timeout: 120_000 };
 test("requests", options, async (t) => {
   await Promise.all([
     t.test("a pasted value is saved and reported by name only", async (t) => {
@@ -61,6 +61,7 @@ test("requests", options, async (t) => {
     t.test("starting the app again opens the file in the running app", { skip: process.platform === "darwin" }, async (t) => {
       const { dir, file, run, env } = await setup(t, `
         if ($("#path").textContent.endsWith("other.env")) {
+          $("#edit").click(); await until(() => document.activeElement.isContentEditable);
           await type("opened"); key("s", { ${MOD}: true });
         }`);
       const other = join(dir, "other.env");

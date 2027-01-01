@@ -12,6 +12,9 @@ const bin = resolve(`target/debug/plainview${exe}`);
 export const app = resolve(`target/debug/plainview-app${exe}`);
 /** The key that shortcuts are taken with, as a property of a keyboard event. */
 export const MOD = process.platform === "darwin" ? "metaKey" : "ctrlKey";
+// Tiles of each test file. CI's Windows screen holds only two side by side, and
+// its machines are slow to start eight apps at once.
+export const together = process.platform === "darwin" ? 4 : 2;
 export const SECRET = "sk_test_do_not_leak";
 
 /** Runs in the page, before `script`. */
@@ -49,7 +52,7 @@ export async function setup(t, script, contents = "A=1\r\nB=secret2 # note\r\n")
   const env = { ...process.env, PLAINVIEW_E2E_SLOT: String(slot), PLAINVIEW_RUNTIME_DIR: runtime, PLAINVIEW_E2E_SCRIPT: page };
   const run = (...args) =>
     new Promise((done) => {
-      const child = spawn(bin, args, { env, timeout: 10_000 });
+      const child = spawn(bin, args, { env, timeout: 20_000 });
       const out = { stdout: "", stderr: "" };
       child.stdout.on("data", (d) => (out.stdout += d));
       child.stderr.on("data", (d) => (out.stderr += d));

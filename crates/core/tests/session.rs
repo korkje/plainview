@@ -91,6 +91,8 @@ fn polling_reports_each_change_once() {
     let (_dir, path) = setup("A=1\n");
     let mut session = Session::open(&path).unwrap();
     assert!(session.poll().unwrap().is_none());
+    // Windows gives writes within one tick of its clock the same time.
+    std::thread::sleep(std::time::Duration::from_millis(50));
     fs::write(&path, "A=2\n").unwrap();
     let document = session.poll().unwrap().unwrap();
     assert!(session.poll().unwrap().is_none());

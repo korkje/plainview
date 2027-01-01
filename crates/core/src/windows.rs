@@ -84,6 +84,7 @@ pub fn swap(temp: TempPath, path: &Path) -> io::Result<Option<TempPath>> {
     // If Windows fails halfway, the old file survives under this name.
     let backup = temp.with_extension(if temp.extension() == Some(OsStr::new("old")) { "tmp" } else { "old" });
     let (new, old, aside) = (wide(temp.as_os_str()), wide(path.as_os_str()), wide(backup.as_os_str()));
+    let access = access_list(path)?;
     // Safety: the paths end with a zero, and the last two arguments are reserved.
     let replaced = check(unsafe { ReplaceFileW(old.as_ptr(), new.as_ptr(), aside.as_ptr(), 0, null(), null()) });
     if let Err(error) = replaced {
@@ -92,7 +93,32 @@ pub fn swap(temp: TempPath, path: &Path) -> io::Result<Option<TempPath>> {
         }
         return Err(explain(error));
     }
+    // `ReplaceFileW` can add what the folder hands down to a list that did not
+    // have it, so put the list back as it was. The file is saved either way.
+    // Safety: the path ends with a zero, and `access` holds a descriptor.
+    unsafe { SetFileSecurityW(old.as_ptr(), DACL_SECURITY_INFORMATION, access.as_ptr().cast_mut().cast()) };
     TempPath::try_from_path(backup).map(Some)
+}
+
+/// Who may do what with a file, as a security descriptor.
+fn access_list(path: &Path) -> io::Result<Vec<u64>> {
+    let path = wide(path.as_os_str());
+    let mut length = 0;
+    // Safety: the path ends with a zero. The first call only asks for the length,
+    // and the buffer for the second is that long and aligned.
+    unsafe {
+        GetFileSecurityW(path.as_ptr(), DACL_SECURITY_INFORMATION, null_mut(), 0, &mut length);
+        let mut list = vec![0u64; (length as usize).div_ceil(8)];
+        let descriptor = list.as_mut_ptr().cast();
+        check(GetFileSecurityW(path.as_ptr(), DACL_SECURITY_INFORMATION, descriptor, length, &mut length))?;
+        let (mut control, mut revision) = (0, 0);
+        check(GetSecurityDescriptorControl(descriptor, &mut control, &mut revision))?;
+        // Without this, writing the list back forgets that it inherits.
+        if control & SE_DACL_AUTO_INHERITED != 0 {
+            check(SetSecurityDescriptorControl(descriptor, SE_DACL_AUTO_INHERIT_REQ, SE_DACL_AUTO_INHERIT_REQ))?;
+        }
+        Ok(list)
+    }
 }
 
 /// Says in plain words why a file could not be written.
