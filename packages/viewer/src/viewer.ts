@@ -4,7 +4,7 @@ import { Compartment, EditorSelection, EditorState, Text, Transaction, type Exte
 import { Decoration, EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers } from "@codemirror/view";
 import { innerValue, parseEnv } from "./env";
 import { highlighting, loadLanguage } from "./language";
-import { envMask, revealAll } from "./mask";
+import { envMask, hides, revealAll } from "./mask";
 
 export interface ViewerOptions {
   parent: HTMLElement;
@@ -51,6 +51,8 @@ export class Viewer {
   private readonly changes = new Compartment();
   private changesShown = 0;
   private highlighted = Promise.resolve();
+  /** Keeps typing out while the text is about to be replaced. */
+  frozen = false;
   /** The text as last loaded or saved. */
   private loaded: Text;
   /** `loaded`, plus an entry added by `focusKey` that the user has not touched. */
@@ -74,6 +76,7 @@ export class Viewer {
           drawSelection(),
           highlightSelectionMatches(),
           search({ top: true }),
+          EditorState.changeFilter.of(() => !this.frozen),
           EditorState.phrases.of(phrases),
           keymap.of([...searchKeymap, ...historyKeymap, ...defaultKeymap]),
           options.env ? envMask : [],
@@ -116,6 +119,9 @@ export class Viewer {
   }
 
   run(command: keyof typeof commands) {
+    // Searching starts with the selected text, which would show what is hidden.
+    const { head, from, to } = this.view.state.selection.main;
+    if (hides(this.view.state, from, to)) this.view.dispatch({ selection: { anchor: head } });
     commands[command](this.view);
   }
 
@@ -186,6 +192,7 @@ export class Viewer {
     this.view.dispatch({
       changes: { from, to: old.length - end, insert: text.slice(from, text.length - end) },
       annotations: Transaction.addToHistory.of(false),
+      filter: false,
     });
     this.markSaved(text);
   }
@@ -210,12 +217,13 @@ export class Viewer {
     let entry = find();
     if (!entry) {
       const { doc } = this.view.state;
+      const { dirty } = this;
       const lastLineEmpty = doc.line(doc.lines).length === 0;
       this.view.dispatch({
         changes: { from: doc.length, insert: lastLineEmpty ? `${key}=\n` : `\n${key}=` },
         annotations: Transaction.addToHistory.of(false),
       });
-      this.untouched = this.view.state.doc;
+      if (!dirty) this.untouched = this.view.state.doc;
       entry = find();
     }
     if (!entry) return;

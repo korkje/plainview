@@ -2,6 +2,9 @@ import { StateEffect, StateField, type EditorState, type Extension, type Range }
 import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
 import { parseEnv, type EnvEntry } from "./env";
 
+/** Always the same length, so it says nothing about the value. */
+const MASK = "••••••••";
+
 const reveal = StateEffect.define<number>();
 export const revealAll = StateEffect.define<boolean>();
 
@@ -15,8 +18,7 @@ class Mask extends WidgetType {
   toDOM(view: EditorView) {
     const button = document.createElement("span");
     button.className = "pv-mask";
-    // Always the same length, so it says nothing about the value.
-    button.textContent = "••••••••";
+    button.textContent = MASK;
     button.title = "Show value";
     button.setAttribute("role", "button");
     button.setAttribute("aria-label", "Hidden value. Click to show.");
@@ -94,4 +96,37 @@ const field = StateField.define<MaskState>({
   provide: (f) => EditorView.decorations.from(f, (value) => value.decorations),
 });
 
-export const envMask: Extension = field;
+/** The text with every hidden value in it replaced, or null if there is none. */
+function redacted(state: EditorState, from: number, to: number): string | null {
+  const parts: string[] = [];
+  let at = from;
+  state.field(field, false)?.decorations.between(from, to, (start, end, { spec }) => {
+    if (!(spec.widget instanceof Mask) || start >= to || end <= from) return;
+    parts.push(state.sliceDoc(at, Math.max(start, from)), MASK);
+    at = end;
+  });
+  return parts.length ? [...parts, state.sliceDoc(Math.min(at, to), to)].join("") : null;
+}
+
+export const hides = (state: EditorState, from: number, to: number) => redacted(state, from, to) !== null;
+
+/** Copying takes what is shown. Cutting still moves the real text, or moving a line would destroy it. */
+const copying = EditorView.domEventHandlers({
+  copy(event, { state }) {
+    let { from, to } = state.selection.main;
+    if (from === to) ({ from, to } = state.doc.lineAt(from));
+    const text = redacted(state, from, to);
+    if (text === null || !event.clipboardData) return false;
+    event.clipboardData.setData("text/plain", text);
+    event.preventDefault();
+    return true;
+  },
+  dragstart(event, { state }) {
+    const { from, to } = state.selection.main;
+    if (!hides(state, from, to)) return false;
+    event.preventDefault();
+    return true;
+  },
+});
+
+export const envMask: Extension = [field, copying];

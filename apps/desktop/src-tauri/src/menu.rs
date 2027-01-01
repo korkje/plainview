@@ -157,26 +157,26 @@ pub fn focused(app: &AppHandle, label: &str) {
     update(app);
 }
 
-/// Makes the menu match the window in front, if there is one.
+/// Makes the menu match the window in front, if there is one. Always on the main
+/// thread, one at a time, so that an older state cannot win.
 pub fn update(app: &AppHandle) {
-    let commands = app.state::<Commands>();
-    let front = lock(&commands.front).clone();
-    let titles = app.state::<Plainview>().windows().get(&front).map(|w| w.menu.clone()).unwrap_or_default();
-    let mut changed = Vec::new();
-    for (id, command) in lock(&commands.items).iter_mut() {
-        let title = titles.get(*id).cloned();
-        if command.shown != title {
-            changed.push((command.item.clone(), title.clone()));
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let commands = handle.state::<Commands>();
+        let front = lock(&commands.front).clone();
+        let titles = handle.state::<Plainview>().windows().get(&front).map(|w| w.menu.clone()).unwrap_or_default();
+        for (id, command) in lock(&commands.items).iter_mut() {
+            let title = titles.get(*id).cloned();
+            if command.shown == title {
+                continue;
+            }
+            if let Some(title) = &title {
+                let _ = command.item.set_text(title);
+            }
+            let _ = command.item.set_enabled(title.is_some());
             command.shown = title;
         }
-    }
-    // Without the lock, because this waits for the main thread.
-    for (item, title) in changed {
-        if let Some(title) = &title {
-            let _ = item.set_text(title);
-        }
-        let _ = item.set_enabled(title.is_some());
-    }
+    });
 }
 
 #[tauri::command(async)]

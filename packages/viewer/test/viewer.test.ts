@@ -34,6 +34,45 @@ test("reveals one value, or all", () => {
   expect(shown()).not.toContain("secret");
 });
 
+test("copying and searching do not take hidden values along", () => {
+  open("A=secret1\nB=secret2");
+  const copied = () => {
+    let text: string | null = null;
+    const event = Object.assign(new Event("copy", { bubbles: true, cancelable: true }), {
+      clipboardData: { setData: (_: string, value: string) => (text = value), clearData() {} },
+    });
+    viewer.view.contentDOM.dispatchEvent(event);
+    return text;
+  };
+  viewer.view.dispatch({ selection: { anchor: 0, head: viewer.text.length } });
+  expect(copied()).toBe("A=••••••••\nB=••••••••");
+  viewer.view.dispatch({ selection: { anchor: 4, head: 7 } });
+  expect(copied()).toBe("••••••••");
+  viewer.run("find");
+  expect(document.querySelector<HTMLInputElement>("[name=search]")!.value).toBe("");
+  viewer.revealAll(true);
+  viewer.view.dispatch({ selection: { anchor: 0, head: 9 } });
+  expect(copied() ?? "").not.toContain("•");
+});
+
+test("a missing key does not hide earlier unsaved changes", () => {
+  open("A=1\n");
+  viewer.focusKey("A");
+  type("2");
+  viewer.focusKey("B");
+  expect(viewer.dirty).toBe(true);
+});
+
+test("nothing typed is lost while the text is replaced", () => {
+  open("A=1");
+  viewer.focusKey("A");
+  viewer.frozen = true;
+  type("2");
+  expect(viewer.text).toBe("A=1");
+  viewer.load("A=3");
+  expect(viewer.text).toBe("A=3");
+});
+
 test("focusing a key shows only that value and selects it", () => {
   open('A=secret1\nB="secret2" # note');
   viewer.focusKey("B");

@@ -60,9 +60,10 @@ const baseName = (path: string) => path.slice(nameStart(path));
 
 /** Shows the name first and foremost, and the folders around it quietly. */
 function showPath(path: string) {
+  // A request says which file it is about, in full.
   const at = nameStart(path);
   const folders = document.createElement("span");
-  folders.textContent = path.slice(0, at);
+  folders.textContent = isRequest && folder === null ? "" : path.slice(0, at);
   const name = document.createElement("b");
   name.textContent = path.slice(at);
   $("#path").replaceChildren(folders, name);
@@ -144,7 +145,7 @@ function show(file: app.FileView, path: string, line?: number | null) {
     const viewer = new Viewer({ parent: main, text: file.document.text, env: file.env, path, onChange: render });
     viewer.wrap = settings.wrap;
     opened.viewer = viewer;
-    if (/\.(md|markdown)$/i.test(path)) void setPreview(!line && !opened.showChanges);
+    if (canPreview(opened)) void setPreview(!line && !opened.showChanges);
     if (line) viewer.goToLine(line);
     void loadOriginal(opened);
   } else {
@@ -166,14 +167,20 @@ async function showImage(file: OpenFile) {
 const navigate = (to: Place, change?: Change, leaving = (place: Place) => { back.push(place); forward.length = 0; }) =>
   exclusively(async () => {
     if (!(await confirmLeave())) return;
-    const place = current && { path: current.path, line: current.viewer?.topLine };
+    const left = current?.viewer;
+    const place = current && { path: current.path, line: left?.topLine };
     if (current?.path === to.path && to.line && current.viewer) {
       await setPreview(false);
       current.viewer.goToLine(to.line);
-    } else if (change?.kind === "deleted") {
-      showDeleted(to.path, await app.committed(to.path));
     } else {
-      show(await app.openFile(to.path), to.path, to.line);
+      // What is typed from here on would be lost.
+      if (left) left.frozen = true;
+      try {
+        if (change?.kind === "deleted") showDeleted(to.path, await app.committed(to.path));
+        else show(await app.openFile(to.path), to.path, to.line);
+      } finally {
+        if (left) left.frozen = false;
+      }
     }
     if (place && place.path !== to.path) leaving(place);
     offer();
@@ -211,9 +218,12 @@ async function loadOriginal(file: OpenFile) {
   render();
 }
 
+/** Not for .env files, whatever they are called, because that would show their values. */
+const canPreview = ({ path, env }: OpenFile) => !env && /\.(md|markdown)$/i.test(path);
+
 async function setPreview(preview: boolean) {
   const file = current;
-  if (!file?.viewer || !/\.(md|markdown)$/i.test(file.path)) return;
+  if (!file?.viewer || !canPreview(file)) return;
   file.preview = preview;
   file.viewer.view.dom.hidden = preview;
   render();
@@ -263,12 +273,21 @@ async function save(overwrite: string | null = null): Promise<boolean> {
   return !viewer.dirty;
 }
 
-async function reload(disk: app.Document) {
-  if (!current?.viewer || !(await app.accept(disk.version))) return;
+/** Returns false if the file has changed again since. */
+async function reload(disk: app.Document): Promise<boolean> {
+  if (!current?.viewer) return false;
+  const { viewer } = current;
+  viewer.frozen = true;
+  try {
+    if (!(await app.accept(disk.version))) return false;
+    viewer.load(disk.text);
+  } finally {
+    viewer.frozen = false;
+  }
   current.exists = disk.exists;
-  current.viewer.load(disk.text);
   if (current.preview) await setPreview(true);
   notify(disk.exists ? "" : "This file was deleted. Saving will create it again.");
+  return true;
 }
 
 /** Shows both versions and asks. Returns whether everything is saved. */
@@ -297,8 +316,9 @@ async function resolveConflict(disk: app.Document): Promise<boolean> {
   viewers.forEach((v) => v.destroy());
   if (choice === "mine") return save(disk.version);
   if (choice === "theirs") {
-    await reload(disk);
-    return true;
+    if (await reload(disk)) return true;
+    notify("The file changed once more, so nothing was replaced. Yours is still here.");
+    return false;
   }
   notify("The file changed on disk. You will be asked again when you save.");
   return false;
@@ -459,6 +479,7 @@ function resizeSidebar(event: PointerEvent) {
 // Controls
 
 $("#message").textContent = begin.message ?? "Have a look, and say when you are done.";
+$("#about").textContent = begin.file?.path ?? folder ?? "";
 $("#reveal").onclick = () => {
   revealed = !revealed;
   current?.viewer?.revealAll(revealed);
