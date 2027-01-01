@@ -14,6 +14,10 @@ const docsLinks = () => (tree) => {
 export default defineConfig({
   site: "https://plainview.ola.dev",
   integrations: [react()],
+  // Pages are ready by the time a link is clicked.
+  prefetch: { prefetchAll: true },
+  // Scripts in the page itself would be blocked by our own security policy.
+  vite: { build: { assetsInlineLimit: 0 } },
   redirects: { "/docs": "/docs/getting-started/" },
   markdown: {
     processor: unified({ remarkPlugins: [docsLinks] }),
