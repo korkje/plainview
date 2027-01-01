@@ -194,10 +194,10 @@ fn window_buttons(window: WebviewWindow) -> Option<Buttons> {
     {
         let _ = window;
         #[cfg(target_os = "linux")]
-        let chosen = crate::linux::button_layout();
+        let layout = crate::linux::button_layout();
         #[cfg(not(target_os = "linux"))]
-        let chosen = None;
-        Some(Buttons::Draw(chosen.unwrap_or_else(|| ":minimize,maximize,close".into())))
+        let layout = ":minimize,maximize,close".into();
+        Some(Buttons::Draw(layout))
     }
 }
 

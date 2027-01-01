@@ -32,6 +32,7 @@ pub fn set_edited(window: &WebviewWindow, edited: bool) {
 }
 
 /// Which buttons the user wants on windows, and on which side: `close:minimize,maximize`.
-pub fn button_layout() -> Option<String> {
-    gtk::Settings::default()?.gtk_decoration_layout().map(Into::into)
+pub fn button_layout() -> String {
+    let chosen = gtk::Settings::default().and_then(|settings| settings.gtk_decoration_layout());
+    chosen.map_or_else(|| ":minimize,maximize,close".into(), Into::into)
 }
