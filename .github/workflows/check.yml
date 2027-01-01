@@ -43,12 +43,11 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The installer's settings list the release command as a file to include,
-      # and Tauri checks that it exists in every build.
-      - if: runner.os == 'Windows'
-        run: cargo build --locked --release -p plainview
       - run: pnpm e2e:build
       - run: cargo clippy --locked -p plainview-app --features e2e -- -D warnings
+        env:
+          # The installer's settings list the release command, which is not built here.
+          TAURI_CONFIG: '{"bundle":{"resources":null}}'
       - if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1920x1080x24" pnpm e2e
       - if: runner.os == 'Windows'

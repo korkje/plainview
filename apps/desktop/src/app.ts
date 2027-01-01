@@ -73,9 +73,16 @@ export const setUnsaved = (unsaved: boolean) => invoke<void>("set_unsaved", { un
 export const setMenu = (titles: Record<string, string>) => invoke<void>("set_menu", { titles });
 /** Opens the menu at the pointer, where there is no menu bar. */
 export const showMenu = () => invoke<void>("show_menu");
-/** The middle of the system's window buttons from the top, and their end from the left, if they lie over the page. */
-export const windowButtons = () => invoke<[middle: number, end: number] | null>("window_buttons");
+/**
+ * Either the middle of the system's window buttons from the top and their end from the left, because they
+ * lie over the page, or which ones the page should draw: `close:minimize,maximize`.
+ */
+export const windowButtons = () =>
+  invoke<{ over: [middle: number, end: number] } | { draw: string } | null>("window_buttons");
 export const isFullscreen = () => getCurrentWebviewWindow().isFullscreen();
+export const isMaximized = () => getCurrentWebviewWindow().isMaximized();
+export const minimize = () => getCurrentWebviewWindow().minimize();
+export const toggleMaximize = () => getCurrentWebviewWindow().toggleMaximize();
 export const keepOpen = () => invoke<void>("keep_open");
 
 interface Events {

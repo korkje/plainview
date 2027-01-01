@@ -1,6 +1,7 @@
 import { ask, isCommand, isMac, isWindows, loadMarkdown, openPalette, shortcut, Tree, Viewer, type Change, type Item } from "@plainview/viewer";
 import * as app from "./app";
 import { settings } from "./settings";
+import { drawButtons } from "./window-buttons";
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const main = $("main");
@@ -33,13 +34,19 @@ if (isWindows) $("#done").after($("#cancel"));
 $("#more").hidden = isMac;
 $("#more").onclick = () => void app.showMenu();
 
-// On macOS the page draws the title bar, around the system's own buttons.
-void app.windowButtons().then((place) => {
-  if (!place) return;
+// The page draws the title bar. Only macOS puts its own buttons in it.
+void app.windowButtons().then((buttons) => {
+  if (!buttons) return;
   const root = document.documentElement;
-  root.toggleAttribute("data-buttons", true);
-  root.style.setProperty("--bar", `${place[0] * 2}px`);
-  root.style.setProperty("--buttons", `${place[1]}px`);
+  let end: number;
+  if ("over" in buttons) {
+    root.style.setProperty("--bar", `${buttons.over[0] * 2}px`);
+    end = buttons.over[1];
+  } else {
+    end = drawButtons(buttons.draw, () => void close(false));
+  }
+  root.toggleAttribute("data-buttons", end > 0);
+  root.style.setProperty("--buttons", `${end}px`);
 });
 const begin = await app.start();
 const { folder } = begin;
@@ -60,22 +67,24 @@ const press = (button: string, pressed: boolean) => $(button).setAttribute("aria
 /** Where the name of the file begins. */
 const nameStart = (path: string) => Math.max(path.lastIndexOf("/"), isWindows ? path.lastIndexOf("\\") : -1) + 1;
 const baseName = (path: string) => path.slice(nameStart(path));
+/** As the system writes it. Inside the app it is always `/`. */
+const written = (path: string) => (isWindows ? path.replaceAll("/", "\\") : path);
 
 /** Shows the name first and foremost, and the folders around it quietly. */
 function showPath({ path, real }: { path: string; real: string | null }) {
   // A request says which file it is about, in full.
   const at = nameStart(path);
   const folders = document.createElement("span");
-  folders.textContent = isRequest && folder === null ? "" : path.slice(0, at);
+  folders.textContent = isRequest && folder === null ? "" : written(path.slice(0, at));
   const name = document.createElement("b");
   name.textContent = path.slice(at);
   $("#path").replaceChildren(folders, name);
-  $("#path").title = path;
+  $("#path").title = written(path);
   if (!real) return;
   const target = document.createElement("span");
-  target.textContent = `\u00a0→ ${real}`;
+  target.textContent = `\u00a0→ ${written(real)}`;
   $("#path").append(target);
-  $("#path").title += ` → ${real}`;
+  $("#path").title += ` → ${written(real)}`;
 }
 
 let offered = "";
@@ -496,7 +505,7 @@ function resizeSidebar(event: PointerEvent) {
 // Controls
 
 $("#message").textContent = begin.message ?? "Have a look, and say when you are done.";
-$("#about").textContent = begin.file?.path ?? folder ?? "";
+$("#about").textContent = written(begin.file?.path ?? folder ?? "");
 $("#told").hidden = !begin.file?.env;
 $("#wrap").onclick = () => (settings.wrap = !settings.wrap);
 $("#reveal").onclick = () => {

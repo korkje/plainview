@@ -5,9 +5,13 @@
 
 mod commands;
 mod menu;
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 mod watch;
+#[cfg(windows)]
+mod windows;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -232,9 +236,11 @@ fn build(app: &AppHandle) -> Result<(String, WebviewWindow), String> {
                 || url.host_str() == Some("tauri.localhost")
                 || (cfg!(debug_assertions) && url.host_str() == Some("localhost"))
         });
-    // The page draws the title bar, behind the system's own buttons.
+    // The page draws the title bar: behind the system's own buttons on macOS, and with buttons elsewhere.
     #[cfg(target_os = "macos")]
     let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.decorations(false);
     #[cfg(feature = "e2e")]
     let builder = match std::env::var("PLAINVIEW_E2E_SCRIPT").map(std::fs::read_to_string) {
         Ok(Ok(script)) => {
@@ -311,6 +317,7 @@ fn quit(app: &AppHandle) {
     let state = app.state::<Plainview>();
     let labels: Vec<String> = state.windows().keys().cloned().collect();
     if labels.is_empty() {
+        server::stop();
         return app.exit(0);
     }
     state.quitting.store(true, Ordering::Relaxed);
@@ -337,6 +344,7 @@ fn window_closed(app: &AppHandle, label: &str) {
         return;
     }
     if state.quitting.load(Ordering::Relaxed) {
+        server::stop();
         return app.exit(0);
     }
     // Stay running without a Dock icon, to answer `plainview status` and open quickly.
@@ -437,6 +445,7 @@ fn main() {
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { has_visible_windows: false, .. } => welcome(app),
         RunEvent::Exit => {
+            server::stop();
             let state = app.state::<Plainview>();
             for window in state.windows().values_mut() {
                 state.conclude(window, false);

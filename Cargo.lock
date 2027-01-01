@@ -2409,6 +2409,7 @@ dependencies = [
 name = "plainview-app"
 version = "0.1.0"
 dependencies = [
+ "gtk",
  "ignore",
  "notify",
  "objc2",
@@ -2418,6 +2419,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

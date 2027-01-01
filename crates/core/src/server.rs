@@ -4,10 +4,11 @@ use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use crate::platform::{self, Listener, Stream};
-use crate::protocol::{Command, Open, Reply, runtime_dir, socket_path};
+use crate::protocol::{self, Command, Open, Reply, runtime_dir, socket_path};
 use crate::requests::{Requests, Status};
 
 pub trait App: Send + Sync + 'static {
@@ -23,16 +24,34 @@ pub struct Server {
     _lock: File,
 }
 
-/// Returns `None` if another app process is already running.
+static STOPPED: AtomicBool = AtomicBool::new(false);
+
+/// Call when the app is about to end. A command that comes after this starts the
+/// app again, rather than reach one that cannot do what it asks.
+pub fn stop() {
+    if !STOPPED.swap(true, Ordering::SeqCst) {
+        let _ = socket_path().and_then(fs::remove_file);
+    }
+}
+
+/// Returns `None` if another app process is already running. Waits for one that is
+/// about to end.
 pub fn bind() -> io::Result<Option<Server>> {
     let dir = runtime_dir()?;
     fs::create_dir_all(&dir)?;
     platform::private_folder(&dir)?;
     let lock = File::create(dir.join("app.lock"))?;
-    match lock.try_lock() {
-        Ok(()) => {}
-        Err(fs::TryLockError::WouldBlock) => return Ok(None),
-        Err(fs::TryLockError::Error(e)) => return Err(e),
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        match lock.try_lock() {
+            Ok(()) => break,
+            // It answers, or it is still starting or already stopping.
+            Err(fs::TryLockError::WouldBlock) if protocol::connect().is_ok() || Instant::now() > deadline => {
+                return Ok(None);
+            }
+            Err(fs::TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(20)),
+            Err(fs::TryLockError::Error(e)) => return Err(e),
+        }
     }
     // Holding the lock means any socket here was left by a process that ended.
     let socket = socket_path()?;
@@ -62,6 +81,8 @@ fn handle(mut stream: Stream, app: &dyn App, requests: &Requests) -> io::Result<
     let mut line = String::new();
     BufReader::new(&stream).take(64 * 1024).read_line(&mut line)?;
     let reply = match serde_json::from_str(&line) {
+        // Without a reply, the command knows that it should start the app again.
+        Ok(Command::Open(_) | Command::Launch { .. }) if STOPPED.load(Ordering::SeqCst) => return Ok(()),
         Ok(command) => run(command, app, requests),
         Err(_) => Reply::Error { message: "The app did not understand the command".into() },
     };

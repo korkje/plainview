@@ -70,8 +70,23 @@ header.titlebar { gap: 10px; padding: 0 5px 0 16px; box-shadow: inset 0 -1px var
 .tools button:hover { color: var(--text); }
 .tools button[aria-pressed="true"] { background: var(--fill); color: var(--text); }
 #more::before { content: ""; width: 14px; height: 14px; background: radial-gradient(circle, currentColor 1.25px, transparent 1.75px) 0 0 / 4.67px 100%; }
+/* The buttons that the page draws, where the system draws none. */
+.window-buttons { flex: none; align-self: stretch; display: flex; align-items: center; }
+.window-buttons svg { width: 10px; height: 10px; fill: none; stroke: currentColor; }
+[data-fullscreen] .window-buttons, html:not([data-maximized]) .window-buttons .restore, [data-maximized] .window-buttons .full { display: none; }
+[data-windows] .window-buttons button { width: 46px; height: 100%; padding: 0; border-radius: 0; }
+[data-windows] .window-buttons .close:hover { background: #c42b1c; color: #fff; }
+[data-windows] .window-buttons .close:active { background: #b3271a; }
+[data-windows] header.titlebar { padding-right: 0; }
+[data-linux] { --bar: 38px; }
+[data-linux] .window-buttons { gap: 8px; padding: 0 5px; }
+[data-linux] .window-buttons button { width: 22px; height: 22px; padding: 0; border-radius: 50%; background: var(--fill); }
+[data-linux] .window-buttons button:hover { background: var(--fill-strong); }
+[data-linux] .window-buttons.left { position: fixed; z-index: 2; top: 0; left: 5px; height: var(--bar); }
+/* Undecorated windows have no edge of their own on Linux. */
+[data-linux]:not([data-maximized], [data-fullscreen]) body::after { content: ""; position: fixed; z-index: 9; inset: 0; border: 1px solid var(--line); pointer-events: none; }
 /* A window behind others steps back, as the system's own title bars do. */
-[data-inactive] :is(.titlebar > *, .segments) { opacity: 0.55; }
+[data-inactive] :is(.titlebar > *, .window-buttons.left, .segments) { opacity: 0.55; }
 
 /* A request is why the window is open, so here the question leads and not the file. */
 #request { display: flex; align-items: center; gap: 8px; padding: 12px 14px 16px 16px; box-shadow: inset 0 -1px var(--line); }
