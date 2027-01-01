@@ -40,7 +40,8 @@ function letWindowsKnow() {
   const tell = () => {
     const { x, y, width, height } = button.getBoundingClientRect();
     const place = [x, y, width, height].map((n) => Math.round(n * devicePixelRatio)) as [number, number, number, number];
-    void app.maximizeButton(width ? place : null);
+    // Without it, the button still works as the page's own.
+    app.maximizeButton(width ? place : null).catch((error) => console.warn(error));
   };
   // The button keeps its size when the window changes, so watch the whole page too.
   const observer = new ResizeObserver(tell);

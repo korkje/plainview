@@ -83,8 +83,10 @@ test("requests", options, async (t) => {
       const { file, run } = await setup(t, `
         const click = () => window.__TAURI_INTERNALS__.invoke("click_maximize");
         const maximized = () => "maximized" in document.documentElement.dataset;
-        await sleep(300);
-        const known = await click(); await until(maximized);
+        const { x, y, width, height } = $(".window-buttons .maximize").getBoundingClientRect();
+        const place = [x, y, width, height].map((n) => Math.round(n * devicePixelRatio));
+        await window.__TAURI_INTERNALS__.invoke("maximize_button", { place }).catch((error) => note("no cover: " + error));
+        const known = await click(); await note("known: " + known); await until(maximized);
         await sleep(300);
         const again = await click(); await until(() => !maximized());
         if (known && again) $("#done").click(); else $("#cancel").click();`);

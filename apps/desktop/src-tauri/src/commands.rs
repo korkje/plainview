@@ -255,10 +255,14 @@ fn window_buttons(window: WebviewWindow) -> Option<Buttons> {
 }
 
 #[tauri::command]
-fn maximize_button(window: WebviewWindow, place: Option<[i32; 4]>) {
+fn maximize_button(window: WebviewWindow, place: Option<[i32; 4]>) -> Result<()> {
     #[cfg(windows)]
-    crate::maximize::place(&window, place);
-    let _ = (window, place);
+    return crate::maximize::place(&window, place);
+    #[cfg(not(windows))]
+    {
+        let _ = (window, place);
+        Ok(())
+    }
 }
 
 #[tauri::command]

@@ -100,8 +100,8 @@ fn find(page: &WebviewWindow) -> Option<HWND> {
     COVERS.with_borrow(|covers| covers.iter().find(|(_, c)| c.page.label() == page.label()).map(|(cover, _)| *cover as HWND))
 }
 
-fn create(page: &WebviewWindow) -> Option<HWND> {
-    let parent = page.hwnd().ok()?.0 as HWND;
+fn create(page: &WebviewWindow) -> Result<HWND, String> {
+    let parent = page.hwnd().map_err(|e| e.to_string())?.0 as HWND;
     // Safety: standard calls with valid arguments, on the thread that owns the parent.
     unsafe {
         let module = GetModuleHandleW(std::ptr::null());
@@ -119,18 +119,18 @@ fn create(page: &WebviewWindow) -> Option<HWND> {
         let none = std::ptr::null_mut();
         let cover = CreateWindowExW(style, CLASS, w!(""), WS_CHILD, 0, 0, 0, 0, parent, none, module, std::ptr::null());
         if cover.is_null() {
-            return None;
+            return Err(std::io::Error::last_os_error().to_string());
         }
         SetLayeredWindowAttributes(cover, 0, 255, LWA_ALPHA);
         COVERS.with_borrow_mut(|covers| covers.insert(cover as usize, Cover { page: page.clone(), look: "" }));
-        Some(cover)
+        Ok(cover)
     }
 }
 
 /// Says where the page draws the button, in pixels of the screen: left, top, width
 /// and height. Nowhere, if it does not show it now.
-pub fn place(page: &WebviewWindow, place: Option<[i32; 4]>) {
-    let Some(cover) = find(page).or_else(|| create(page)) else { return };
+pub fn place(page: &WebviewWindow, place: Option<[i32; 4]>) -> Result<(), String> {
+    let cover = find(page).map_or_else(|| create(page), Ok)?;
     // Safety: standard calls on a window of this thread.
     unsafe {
         match place {
@@ -140,6 +140,7 @@ pub fn place(page: &WebviewWindow, place: Option<[i32; 4]>) {
             None => ShowWindow(cover, SW_HIDE),
         };
     }
+    Ok(())
 }
 
 /// Clicks the button as Windows would. Returns whether Windows knows what it is.
