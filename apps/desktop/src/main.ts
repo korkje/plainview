@@ -6,6 +6,8 @@ const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.qu
 const main = $("main");
 
 interface OpenFile {
+  /** Where a link leads, if the file is not where its path says. */
+  real: string | null;
   /** Relative to the folder if one is open, and otherwise complete. */
   path: string;
   env: boolean;
@@ -25,6 +27,7 @@ interface Place {
 
 document.documentElement.toggleAttribute("data-mac", isMac);
 $("#save").title = `Save (${shortcut("S")})`;
+$("#wrap").title = `Wrap long lines (${isMac ? "⌥Z" : "Alt+Z"})`;
 $("#done").title = shortcut(isMac ? "↩" : "Enter");
 if (isWindows) $("#done").after($("#cancel"));
 $("#more").hidden = isMac;
@@ -59,7 +62,7 @@ const nameStart = (path: string) => Math.max(path.lastIndexOf("/"), isWindows ? 
 const baseName = (path: string) => path.slice(nameStart(path));
 
 /** Shows the name first and foremost, and the folders around it quietly. */
-function showPath(path: string) {
+function showPath({ path, real }: { path: string; real: string | null }) {
   // A request says which file it is about, in full.
   const at = nameStart(path);
   const folders = document.createElement("span");
@@ -68,6 +71,11 @@ function showPath(path: string) {
   name.textContent = path.slice(at);
   $("#path").replaceChildren(folders, name);
   $("#path").title = path;
+  if (!real) return;
+  const target = document.createElement("span");
+  target.textContent = `\u00a0→ ${real}`;
+  $("#path").append(target);
+  $("#path").title += ` → ${real}`;
 }
 
 let offered = "";
@@ -89,8 +97,10 @@ function render() {
   const unsaved = current?.viewer?.dirty ?? false;
   if (unsaved !== toldUnsaved) void app.setUnsaved((toldUnsaved = unsaved));
   const { viewer = null, env, exists, original, showChanges, preview } = current ?? ({} as Partial<OpenFile>);
-  showPath(current?.path ?? "");
+  showPath(current ?? { path: "", real: null });
   // Labels stay the same, so that nothing moves when a button is used.
+  $("#wrap").hidden = !viewer?.hasLongLines || preview === true;
+  press("#wrap", settings.wrap);
   $("#edit").hidden = !viewer;
   press("#edit", viewer?.editing ?? false);
   $("#save").hidden = !viewer?.dirty;
@@ -139,10 +149,11 @@ function show(file: app.FileView, path: string, line?: number | null) {
   const opened: OpenFile = {
     path, env: file.env, exists: file.document?.exists ?? true, viewer: null, original: null,
     showChanges: tree?.onlyChanged ?? false, preview: null,
+    real: folder === null || file.path === `${folder.replace(/\/$/, "")}/${path}` ? null : file.path,
   };
   current = opened;
   if (file.document) {
-    const viewer = new Viewer({ parent: main, text: file.document.text, env: file.env, path, onChange: render });
+    const viewer = new Viewer({ parent: main, text: file.document.text, env: file.env, path, onChange: render, describedBy: isRequest ? "message about" : undefined });
     viewer.wrap = settings.wrap;
     opened.viewer = viewer;
     if (canPreview(opened)) void setPreview(!line && !opened.showChanges);
@@ -199,7 +210,7 @@ function go(from: Place[], to: Place[]) {
 /** Shows the text a deleted file had in the last commit. */
 function showDeleted(path: string, text: string | null) {
   current?.viewer?.destroy();
-  current = { path, env: false, exists: false, viewer: null, original: null, showChanges: false, preview: null };
+  current = { path, env: false, exists: false, viewer: null, original: null, showChanges: false, preview: null, real: null };
   main.replaceChildren();
   render();
   notify(text === null ? "This file was deleted." : "This file was deleted. Below is what it held in the last commit.");
@@ -358,7 +369,13 @@ const close = (cancelled: boolean) =>
 /** The button says that it saves, so it does not ask. */
 const done = () =>
   exclusively(async () => {
-    if (!current?.viewer?.dirty || (await save())) await app.finish(false);
+    const button = $<HTMLButtonElement>("#done");
+    button.disabled = true;
+    try {
+      if (!current?.viewer?.dirty || (await save())) await app.finish(false);
+    } finally {
+      button.disabled = false;
+    }
   });
 
 const saveNow = () => exclusively(async () => void (await save()));
@@ -480,6 +497,8 @@ function resizeSidebar(event: PointerEvent) {
 
 $("#message").textContent = begin.message ?? "Have a look, and say when you are done.";
 $("#about").textContent = begin.file?.path ?? folder ?? "";
+$("#told").hidden = !begin.file?.env;
+$("#wrap").onclick = () => (settings.wrap = !settings.wrap);
 $("#reveal").onclick = () => {
   revealed = !revealed;
   current?.viewer?.revealAll(revealed);
@@ -520,7 +539,7 @@ const commands: Record<string, [title: () => string | null, run: () => void]> = 
   openFolder: [() => "Open Folder…", () => void app.choose(true)],
   close: [() => "Close", () => void close(false)],
   save: [() => current?.viewer ? "Save" : null, saveNow],
-  finish: [() => isRequest ? "Finish Request" : null, done],
+  finish: [() => isRequest ? "Finish Request" : null, () => $("#done").click()],
   cancel: [() => isRequest ? "Cancel Request" : null, cancel],
   undo: [() => "Undo", () => history("undo")],
   redo: [() => "Redo", () => history("redo")],
@@ -564,6 +583,7 @@ function history(command: "undo" | "redo") {
 }
 
 window.addEventListener("keydown", (event) => {
+  if (event.key === "Tab") document.documentElement.toggleAttribute("data-tabbing", true);
   if (document.querySelector("dialog")) return;
   const typing = (event.target as Element).closest("input, [contenteditable=true]");
   if (isCommand(event)) {
@@ -583,14 +603,15 @@ window.addEventListener("keydown", (event) => {
   } else if (event.key === "e" && !typing && !event.altKey && !event.ctrlKey && !event.metaKey) {
     event.preventDefault();
     void startEditing();
-  } else if (event.key === "Escape" && !event.defaultPrevented && current?.viewer) {
+  } else if (event.key === "Escape" && current?.viewer && !main.querySelector(".cm-search")) {
+    // While searching, it closes the search.
     current.viewer.editing = false;
   }
 }, { capture: true });
 
 settings.onChange = () => {
   if (current?.viewer) current.viewer.wrap = settings.wrap;
-  offer();
+  render();
 };
 
 if (begin.file) {
@@ -627,6 +648,7 @@ if (begin.file) {
 }
 render();
 
+window.addEventListener("pointerdown", () => document.documentElement.toggleAttribute("data-tabbing", false));
 window.addEventListener("blur", () => document.documentElement.toggleAttribute("data-inactive", true));
 window.addEventListener("focus", () => document.documentElement.toggleAttribute("data-inactive", false));
 window.addEventListener("resize", () =>
@@ -639,15 +661,17 @@ await app.on("disk", (disk) => {
   if (busy) waiting = disk;
   else void exclusively(() => diskChanged(disk));
 });
-await app.on("withdrawn", () => {
+const withdrawn = () => {
   if (!current?.viewer?.dirty && !busy) return void app.finish(true);
   isRequest = false;
   notify("The request was withdrawn. Your unsaved changes are still here.");
   render();
-});
+};
+await app.on("withdrawn", withdrawn);
 if (tree) {
   await app.on("folders", ({ folders }) => void tree.refresh(folders));
   await app.on("changed", () => void refreshChanges());
   window.addEventListener("focus", () => void refreshChanges());
 }
+if (await app.ready()) withdrawn();
 document.documentElement.dataset.ready = "";

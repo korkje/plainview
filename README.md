@@ -1,4 +1,4 @@
-# Plainview
+# plainview
 
 A small desktop app for looking at code. [Website and docs](https://plainview.ola.dev)
 
@@ -17,7 +17,7 @@ plainview src/app.ts:42   # a file, at a line
 - Highlighting for the languages you are likely to meet, and rendered Markdown
 - Files reload by themselves when something else changes them
 - A list of what changed since the last commit, with the changes shown in the file
-- Files are read-only until you press `e`
+- Files are read-only until you press `E`
 
 There is nothing to set up. It follows your system's theme and the project's `.gitignore`, and remembers text size, line wrapping and sidebar width.
 
@@ -47,18 +47,7 @@ If your agent's commands time out, use `--detach` to get an ID, then `plainview 
 
 ## Keys
 
-| Key | Action |
-| --- | --- |
-| `e` / `Esc` | Start / stop editing |
-| `⌘S` | Save |
-| `⌘F` | Find in the file |
-| `⌘P` | Find a file |
-| `⇧⌘F` | Search in the folder |
-| `⌘[` / `⌘]` | Back / forward |
-| `⇧⌘C` | Copy `path:line`, ready to paste to an agent |
-| `⌥Z` | Wrap long lines |
-| `⌘+` / `⌘-` / `⌘0` | Text size |
-| `⌘W` | Close, which also finishes the request |
+`E` edits and `Esc` stops. Find a file with `⌘P` or `Ctrl+P`, and search the folder with `⇧⌘F` or `Ctrl+Shift+F`. Everything else is in the menu and in [the docs](https://plainview.ola.dev/docs/viewing/).
 
 ## Build
 

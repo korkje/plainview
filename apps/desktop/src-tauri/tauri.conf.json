@@ -30,7 +30,12 @@
       "icons/icon.ico",
       "icons/icon.png"
     ],
+    "publisher": "Ola Næss Kaldestad",
+    "homepage": "https://plainview.ola.dev",
+    "shortDescription": "A small app for looking at code",
     "macOS": {
+      "minimumSystemVersion": "14.5",
+      "signingIdentity": "-",
       "files": {
         "MacOS/plainview": "../../../target/release/plainview"
       }

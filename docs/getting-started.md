@@ -1,6 +1,6 @@
 # Get started
 
-Plainview is in early development. It has only been tried on macOS, and there are no downloads yet, so for now you build it yourself.
+plainview is in early development. It has only been tried on macOS, and there are no downloads yet, so for now you build it yourself.
 
 ## Build and install
 
@@ -30,7 +30,7 @@ plainview src/            # another folder
 plainview src/app.ts:42   # a file, at a line
 ```
 
-You can also drop files and folders on a Plainview window, or use **File → Open Folder**.
+You can also drop files and folders on a plainview window, or use **File → Open Folder**.
 
 ## Next
 

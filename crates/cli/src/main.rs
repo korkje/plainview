@@ -1,13 +1,12 @@
-use std::io::{self, BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
-use std::os::unix::process::CommandExt;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command as Process, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
 use clap::{CommandFactory, Parser, Subcommand, error::ErrorKind};
 use plainview_core::env::{is_env_file, is_key};
-use plainview_core::protocol::{Command, Open, Reply, socket_path};
+use plainview_core::platform::{self, Stream};
+use plainview_core::protocol::{Command, Open, Reply, connect, send};
 use plainview_core::requests::RequestResult;
 
 /// Look at a file, change a value, and tell the caller what happened.
@@ -140,43 +139,18 @@ fn request(command: Command) -> Result<RequestResult, String> {
     }
 }
 
-fn send(mut stream: UnixStream, command: &Command) -> Result<Reply, String> {
-    let lost = "the app closed before it could answer";
-    let mut line = serde_json::to_vec(command).map_err(|e| e.to_string())?;
-    line.push(b'\n');
-    stream.write_all(&line).map_err(|_| lost)?;
-    let mut reply = String::new();
-    BufReader::new(stream).read_line(&mut reply).map_err(|_| lost)?;
-    if reply.is_empty() {
-        return Err(lost.into());
-    }
-    serde_json::from_str(&reply).map_err(|_| "unexpected reply from the app".into())
-}
-
-fn connect() -> io::Result<UnixStream> {
-    UnixStream::connect(socket_path()?)
-}
-
-fn connect_or_start() -> Result<UnixStream, String> {
+fn connect_or_start() -> Result<Stream, String> {
     match connect() {
         Ok(stream) => return Ok(stream),
         // Such as a path that is too long for a socket. Starting the app would not help.
         Err(e) if e.kind() == io::ErrorKind::InvalidInput => return Err(format!("cannot reach the app: {e}")),
         Err(_) => {}
     }
-    let app = find_app().ok_or("cannot find the Plainview app")?;
+    let app = find_app().ok_or("cannot find the plainview app")?;
     let mut process = Process::new(app);
     process.arg("--background");
     process.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    // A separate session keeps the app alive when an agent's shell is stopped.
-    // Safety: setsid is safe to call between fork and exec.
-    unsafe {
-        process.pre_exec(|| {
-            libc::setsid();
-            Ok(())
-        });
-    }
-    process.spawn().map_err(|e| format!("cannot start the app: {e}"))?;
+    platform::spawn_detached(&mut process).map_err(|e| format!("cannot start the app: {e}"))?;
     let deadline = Instant::now() + Duration::from_secs(15);
     while Instant::now() < deadline {
         if let Ok(stream) = connect() {
@@ -191,7 +165,27 @@ fn find_app() -> Option<PathBuf> {
     if let Some(app) = std::env::var_os("PLAINVIEW_APP") {
         return Some(app.into());
     }
-    let beside = std::env::current_exe().ok()?.canonicalize().ok()?.with_file_name("plainview-app");
+    let name = format!("plainview-app{}", std::env::consts::EXE_SUFFIX);
+    let beside = platform::canonical(&std::env::current_exe().ok()?).ok()?.with_file_name(name);
     let installed = Path::new("/Applications/Plainview.app/Contents/MacOS/plainview-app");
     [beside.as_path(), installed].into_iter().find(|p| p.is_file()).map(Into::into)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lines_are_split_from_paths() {
+        for (arg, path, line) in [
+            ("app.ts", "app.ts", None),
+            ("app.ts:42", "app.ts", Some(42)),
+            ("app.ts:42:7", "app.ts", Some(42)),
+            (r"C:\x\app.ts", r"C:\x\app.ts", None),
+            (r"C:\x\app.ts:42", r"C:\x\app.ts", Some(42)),
+            ("C:/x/app.ts:42:7", "C:/x/app.ts", Some(42)),
+        ] {
+            assert_eq!(split_line(arg), (path.into(), line), "{arg}");
+        }
+    }
 }

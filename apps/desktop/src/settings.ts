@@ -1,4 +1,4 @@
-/** Remembered between windows and sessions. Plainview works the same without them. */
+/** Remembered between windows and sessions. plainview works the same without them. */
 const defaults = { fontSize: 13, wrap: false, sidebar: 260 };
 type Values = typeof defaults;
 

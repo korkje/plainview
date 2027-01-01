@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { readFile, rm } from "node:fs/promises";
+import { readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { project, setup } from "./app.mjs";
+import { MOD, project, setup, together } from "./app.mjs";
 
 // A scenario that works ends with Done (10 or 0). One that does not times out,
 // because the page waits for something that never comes.
@@ -12,7 +12,7 @@ const helpers = `
   const showing = (text) => until(() => $("main").textContent.includes(text));
   const at = (path) => until(() => $("#path").textContent === path);
   const query = async (text) => { const input = await until(() => $(".pv-palette input")); input.value = text; input.dispatchEvent(new Event("input")); };
-  const press = (key, more) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key, metaKey: true, bubbles: true, cancelable: true, ...more }));
+  const press = (key, more) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key, ${MOD}: true, bubbles: true, cancelable: true, ...more }));
   const done = () => $("#done").click();
 `;
 
@@ -24,7 +24,7 @@ async function open(t, script, prepare = async () => {}) {
   return { ...files, waiting };
 }
 
-test("folders", { concurrency: 4, timeout: 30_000 }, async (t) => {
+test("folders", { concurrency: together, timeout: 120_000 }, async (t) => {
   await Promise.all([
     t.test("the tree opens folders and files, with highlighting", async (t) => {
       const { waiting } = await open(t, `
@@ -67,6 +67,42 @@ test("folders", { concurrency: 4, timeout: 30_000 }, async (t) => {
         await until(() => $("#changed").textContent === "Changed 1");
         $("#changed").click(); (await row("other.ts")).click(); await showing("const other = 2"); done();`,
         ({ root }) => rm(join(root, "src/other.ts")));
+      assert.equal((await waiting).code, 10);
+    }),
+    t.test("long lines can be wrapped, and only then is there a button for it", async (t) => {
+      const { waiting } = await open(t, `
+        (await row("long.txt")).click(); await until(() => !$("#wrap").hidden);
+        // The setting is remembered, so an earlier run may have left it on.
+        if ($("#wrap").getAttribute("aria-pressed") === "true") { $("#wrap").click(); await sleep(100); }
+        const line = () => $(".cm-line");
+        const height = line().offsetHeight;
+        $("#wrap").click(); await until(() => line().offsetHeight > height * 1.5);
+        if ($("#wrap").hidden || $("#wrap").getAttribute("aria-pressed") !== "true") return;
+        // What is wrapped starts as far in as the line does.
+        const text = document.createTreeWalker(line(), NodeFilter.SHOW_TEXT).nextNode();
+        // The first letter after a break can have a place at the end of the line above too.
+        const box = (n) => { const range = document.createRange(); range.setStart(text, n); range.setEnd(text, n + 1); return [...range.getClientRects()].at(-1); };
+        const first = box(4);
+        let n = 5; while (box(n).top < first.bottom) n++;
+        if (Math.abs(box(n).left - first.left) > 1) return;
+        $("#wrap").click(); await until(() => line().offsetHeight === height);
+        if ($("#wrap").hidden) return;
+        (await row("short.txt")).click(); await at("short.txt"); await until(() => $("#wrap").hidden); done();`,
+        async ({ write }) => {
+          await write("long.txt", `    ${"word ".repeat(200)}\n`);
+          await write("short.txt", "a\n");
+        });
+      assert.equal((await waiting).code, 10);
+    }),
+    // Making links takes special rights on Windows.
+    t.test("a link out of the folder says where it leads", { skip: process.platform === "win32" }, async (t) => {
+      const { waiting } = await open(t, `
+        (await row("link.txt")).click(); await showing("outside");
+        if (/^link\\.txt\\s→ \\/.*\\/target\\.txt$/.test($("#path").textContent)) done();`,
+        async ({ root }) => {
+          await writeFile(join(root, "../target.txt"), "outside\n");
+          await symlink("../target.txt", join(root, "link.txt"));
+        });
       assert.equal((await waiting).code, 10);
     }),
     t.test("Markdown is rendered safely, and its links work", async (t) => {

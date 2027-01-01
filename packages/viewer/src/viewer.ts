@@ -5,6 +5,7 @@ import { Decoration, EditorView, drawSelection, highlightActiveLine, keymap, lin
 import { innerValue, parseEnv } from "./env";
 import { highlighting, loadLanguage } from "./language";
 import { envMask, hides, revealAll } from "./mask";
+import { watchLongLines, wrapLines } from "./wrap";
 
 export interface ViewerOptions {
   parent: HTMLElement;
@@ -15,8 +16,10 @@ export interface ViewerOptions {
   path?: string;
   /** Mark the lines that do not appear in this other version. */
   compareWith?: string;
-  /** Called when editing starts or stops, and when the text or dirty state may have changed. */
+  /** Called when editing starts or stops, and when the text, `dirty` or `hasLongLines` may have changed. */
   onChange?: () => void;
+  /** IDs of elements that say what to do with the file, for screen readers. */
+  describedBy?: string;
 }
 
 const commands = { undo, redo, findNext, findPrevious, find: openSearchPanel };
@@ -53,6 +56,8 @@ export class Viewer {
   private highlighted = Promise.resolve();
   /** Keeps typing out while the text is about to be replaced. */
   frozen = false;
+  /** Whether lines too wide for the window have been seen. */
+  hasLongLines = false;
   /** The text as last loaded or saved. */
   private loaded: Text;
   /** `loaded`, plus an entry added by `focusKey` that the user has not touched. */
@@ -66,11 +71,15 @@ export class Viewer {
         extensions: [
           this.mode.of(this.modeExtension(false)),
           this.wrapping.of([]),
+          watchLongLines((long) => {
+            this.hasLongLines = long;
+            options.onChange?.();
+          }),
           this.language.of([]),
           this.changes.of([]),
           highlighting,
           // Lets the keyboard scroll, search and copy while read-only.
-          EditorView.contentAttributes.of({ tabindex: "0", "aria-label": "File contents" }),
+          EditorView.contentAttributes.of({ tabindex: "0", "aria-label": "File contents", ...(options.describedBy && { "aria-describedby": options.describedBy }) }),
           lineNumbers(),
           history(),
           drawSelection(),
@@ -98,7 +107,7 @@ export class Viewer {
   }
 
   set wrap(wrap: boolean) {
-    this.view.dispatch({ effects: this.wrapping.reconfigure(wrap ? EditorView.lineWrapping : []) });
+    this.view.dispatch({ effects: this.wrapping.reconfigure(wrap ? wrapLines : []) });
   }
 
   /** Shows what changed since `original`, or stops if it is null. */

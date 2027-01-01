@@ -1,23 +1,25 @@
 //! The app's side of the local channel.
 
-use std::fs::{self, File, Permissions};
+use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::platform::{self, Listener, Stream};
 use crate::protocol::{Command, Open, Reply, runtime_dir, socket_path};
 use crate::requests::{Requests, Status};
 
 pub trait App: Send + Sync + 'static {
     fn open(&self, open: Open, request: Option<String>) -> Result<(), String>;
-    /// A request was cancelled from the command line.
+    /// A request is cancelled from the command line. Ends it, if its window is open.
     fn withdrawn(&self, id: &str);
+    /// The app was started again, from the system, with these files or none.
+    fn launched(&self, _paths: Vec<PathBuf>) {}
 }
 
 pub struct Server {
-    listener: UnixListener,
+    listener: Listener,
     _lock: File,
 }
 
@@ -25,7 +27,7 @@ pub struct Server {
 pub fn bind() -> io::Result<Option<Server>> {
     let dir = runtime_dir()?;
     fs::create_dir_all(&dir)?;
-    fs::set_permissions(&dir, Permissions::from_mode(0o700))?;
+    platform::private_folder(&dir)?;
     let lock = File::create(dir.join("app.lock"))?;
     match lock.try_lock() {
         Ok(()) => {}
@@ -38,8 +40,8 @@ pub fn bind() -> io::Result<Option<Server>> {
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
         _ => {}
     }
-    let listener = UnixListener::bind(&socket)?;
-    fs::set_permissions(&socket, Permissions::from_mode(0o600))?;
+    let listener = Listener::bind(&socket)?;
+    platform::private_socket(&socket)?;
     Ok(Some(Server { listener, _lock: lock }))
 }
 
@@ -55,7 +57,7 @@ impl Server {
     }
 }
 
-fn handle(mut stream: UnixStream, app: &dyn App, requests: &Requests) -> io::Result<()> {
+fn handle(mut stream: Stream, app: &dyn App, requests: &Requests) -> io::Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
     let mut line = String::new();
     BufReader::new(&stream).take(64 * 1024).read_line(&mut line)?;
@@ -74,6 +76,10 @@ fn run(command: Command, app: &dyn App, requests: &Requests) -> Reply {
         None => Reply::Error { message: format!("There is no request {id}") },
     };
     match command {
+        Command::Launch { paths } => {
+            app.launched(paths);
+            Reply::Opened
+        }
         Command::Open(open) => {
             let request = open.request.then(|| requests.create());
             let id = request.as_ref().map(|r| r.id.clone());
@@ -92,9 +98,9 @@ fn run(command: Command, app: &dyn App, requests: &Requests) -> Reply {
             found(&id, requests.wait(&id, timeout.map(Duration::from_secs)))
         }
         Command::Cancel { id } => {
-            if requests.finish(&id, Status::Cancelled, None) {
-                app.withdrawn(&id);
-            }
+            // The window knows what was saved before this, so it goes first.
+            app.withdrawn(&id);
+            requests.finish(&id, Status::Cancelled, None);
             found(&id, requests.get(&id))
         }
     }

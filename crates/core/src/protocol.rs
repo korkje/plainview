@@ -1,16 +1,19 @@
 //! Messages between the CLI and the app: one JSON line each way per connection.
 
-use std::io;
+use std::io::{self, BufRead, BufReader, Write};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::platform::{self, Stream};
 use crate::requests::RequestResult;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "command", rename_all = "lowercase")]
 pub enum Command {
     Open(Open),
+    /// The app was started again, from the system, with these files or none.
+    Launch { paths: Vec<PathBuf> },
     Status { id: String },
     Wait { id: String, timeout: Option<u64> },
     Cancel { id: String },
@@ -36,20 +39,31 @@ pub enum Reply {
 
 /// The folder that holds the socket. Only the current user may open it.
 pub fn runtime_dir() -> io::Result<PathBuf> {
-    let var = |name| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
-    if let Some(dir) = var("PLAINVIEW_RUNTIME_DIR") {
-        return Ok(dir);
-    }
-    let home = || var("HOME").ok_or_else(|| io::Error::other("HOME is not set"));
-    if cfg!(target_os = "macos") {
-        return Ok(home()?.join("Library/Application Support/Plainview"));
-    }
-    match var("XDG_RUNTIME_DIR") {
-        Some(dir) => Ok(dir.join("plainview")),
-        None => Ok(home()?.join(".local/state/plainview")),
+    match std::env::var_os("PLAINVIEW_RUNTIME_DIR").filter(|v| !v.is_empty()) {
+        Some(dir) => Ok(dir.into()),
+        None => platform::default_runtime_dir(),
     }
 }
 
 pub fn socket_path() -> io::Result<PathBuf> {
     Ok(runtime_dir()?.join("app.sock"))
+}
+
+pub fn connect() -> io::Result<Stream> {
+    Stream::connect(socket_path()?)
+}
+
+/// Sends a command to the app and waits for its reply.
+pub fn send(mut stream: Stream, command: &Command) -> Result<Reply, String> {
+    let lost = "the app closed before it could answer";
+    let mut line = serde_json::to_vec(command).map_err(|e| e.to_string())?;
+    line.push(b'\n');
+    platform::allow_focus();
+    stream.write_all(&line).map_err(|_| lost)?;
+    let mut reply = String::new();
+    BufReader::new(stream).read_line(&mut reply).map_err(|_| lost)?;
+    if reply.is_empty() {
+        return Err(lost.into());
+    }
+    serde_json::from_str(&reply).map_err(|_| "unexpected reply from the app".into())
 }

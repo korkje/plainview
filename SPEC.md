@@ -1,8 +1,8 @@
-# Plainview
+# plainview
 
 Status: draft 1, 2027-01-01.
 
-Plainview is a small, open source, cross-platform desktop app for looking at code. Open anything instantly, read it comfortably, change a value when you need to. Agents can open it for you and find out what you did.
+plainview is a small, open source, cross-platform desktop app for looking at code. Open anything instantly, read it comfortably, change a value when you need to. Agents can open it for you and find out what you did.
 
 ## Why
 
@@ -25,6 +25,14 @@ Most code is now written by agents, so many developers no longer need an IDE. Th
 
 An "Open in..." command hands the file to a real editor when one is needed.
 
+## Look and feel
+
+- The file is the main character. The app around it is quiet, and the same on every screen.
+- A request is the exception: then the question comes first.
+- On macOS it follows Apple's Human Interface Guidelines. Elsewhere it uses that system's shortcuts, fonts, title bar and button order.
+- Every command is in the menu. The title bar only has what depends on the open file.
+- Buttons beside each other are the same size. Colour marks the main one.
+
 ## Version 1
 
 ### Viewing
@@ -44,7 +52,7 @@ An "Open in..." command hands the file to a real editor when one is needed.
 
 ### Editing
 
-- `e` or the pencil button starts editing. `Esc` returns to viewing and keeps unsaved changes.
+- `E` or the Edit button starts editing. `Esc` returns to viewing and keeps unsaved changes.
 - Typing, undo and redo, find and replace, save. Nothing else.
 - Saving is always explicit, and unsaved files are clearly marked.
 - Saving preserves encoding, line endings, final newline, file permissions and symlinks. Changing one value produces a one-line diff.
@@ -57,6 +65,7 @@ An "Open in..." command hands the file to a real editor when one is needed.
 - Applies to `.env` and `.env.*`.
 - Values are masked until revealed, one at a time or all together.
 - The value being edited is visible while it is being edited.
+- Hidden values are not copied or previewed, and never fill in the search field.
 - Unsaved contents are never written to recovery files or logs.
 - Opening a `.env` file that does not exist starts an empty one. Saving creates it, readable only by the user.
 - Commented-out assignments and lines that are not valid assignments are masked too, because either may hold a secret.
@@ -78,7 +87,7 @@ plainview .env --wait --focus STRIPE_KEY --message "Paste your Stripe test key"
 | `--timeout <seconds>` | Stop waiting after this long; the request stays open |
 | `--detach` | Print a request ID and return at once |
 
-If the key given to `--focus` is missing, Plainview adds an empty entry as an unsaved change. Without `--wait` or `--detach`, the command opens the window and returns.
+If the key given to `--focus` is missing, plainview adds an empty entry as an unsaved change. Without `--wait` or `--detach`, the command opens the window and returns.
 
 Requests can be followed up by ID:
 
@@ -111,7 +120,7 @@ plainview cancel <id>                 # withdraw the request
 
 Exit code 1 means an error, and 2 means incorrect usage.
 
-- A request bar shows the message with **Done** and **Cancel** buttons. Saving alone does not finish the request, so the user can save more than once.
+- A request bar shows the message with **Done** and **Cancel** buttons. With unsaved changes the button reads **Save and Finish**, and does that. Saving alone does not finish the request, so the user can save more than once.
 - Closing the file or window counts as Done, after the unsaved-changes prompt.
 - Cancel finishes the request but does not undo changes already saved.
 - `changed` lists key names for `.env` files. It is omitted for other files.
@@ -121,7 +130,7 @@ Exit code 1 means an error, and 2 means incorrect usage.
 ### Security
 
 - **Values never appear** in command output, logs or error messages. Key names may.
-- **Plainview does not hide secrets from the agent.** An agent with access to the file can read it after saving. The documentation must say so plainly.
+- **plainview does not hide secrets from the agent.** An agent with access to the file can read it after saving. The documentation must say so plainly.
 - **Requests are untrusted.** Show the full resolved path, label the message as coming from a command, and render it as plain text.
 - The CLI and app communicate through a local channel that only the current user can access. No network port is opened.
 
@@ -186,6 +195,6 @@ After step 2, decide whether to continue. If the viewer built into the agent too
 
 ## Open questions
 
-1. Trademark and domain check for "Plainview".
+1. Trademark and domain check for "plainview".
 2. Whether Linux performance in Tauri's system webview is good enough. Test this during step 2.
 3. Whether cancelling should offer to restore the file as it was when the request opened.

@@ -10,7 +10,7 @@ plainview .env --wait --focus STRIPE_KEY --message "Paste your Stripe test key"
 
 A window opens with the message on top and the cursor on that value. All other values are hidden. If the key or the file does not exist, it is added when you save.
 
-Paste the value, save, and choose **Done**. The command then prints:
+Paste the value and choose **Save and Finish**. The command then prints:
 
 ```json
 {"version":1,"id":"3f9a1c07","status":"saved","changed":["STRIPE_KEY"]}

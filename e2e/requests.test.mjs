@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
-import { readdir, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { readdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "node:test";
-import { SECRET, setup } from "./app.mjs";
+import { promisify } from "node:util";
+import { app, MOD, SECRET, setup, together } from "./app.mjs";
 
-const options = { concurrency: 4, timeout: 30_000 };
+const options = { concurrency: together, timeout: 120_000 };
 test("requests", options, async (t) => {
   await Promise.all([
     t.test("a pasted value is saved and reported by name only", async (t) => {
       const { dir, file, run, read } = await setup(t, `
         if (document.body.textContent.includes("hidden")) return; // not masked
         if ($("#message").textContent !== "Paste <b>it</b>") return;
-        await type("${SECRET}"); key("s", { metaKey: true });
+        await type("${SECRET}"); key("s", { ${MOD}: true });
         await until(() => $("#state").textContent === "");
         $("#done").click();`, "A=hidden\r\nB=old # note\r\n");
       const { code, result } = await run(file, "--wait", "--focus", "B", "--message", "Paste <b>it</b>");
@@ -43,7 +46,7 @@ test("requests", options, async (t) => {
         else $("#cancel").click();`);
       assert.equal((await run(file, "--wait")).code, 10);
     }),
-    t.test("quitting from the Dock asks about unsaved changes", async (t) => {
+    t.test("quitting asks about unsaved changes, also from the Dock", async (t) => {
       const { file, run, read } = await setup(t, `
         await type("mine"); window.__TAURI_INTERNALS__.invoke("terminate");
         (await button("Save")).click();`);
@@ -53,6 +56,19 @@ test("requests", options, async (t) => {
     t.test("quitting with nothing unsaved ends the request", async (t) => {
       const { file, run } = await setup(t, `window.__TAURI_INTERNALS__.invoke("terminate");`);
       assert.equal((await run(file, "--wait")).code, 10);
+    }),
+    // macOS does this itself, through events that a test cannot send.
+    t.test("starting the app again opens the file in the running app", { skip: process.platform === "darwin" }, async (t) => {
+      const { dir, file, run, env } = await setup(t, `
+        if ($("#path").textContent.endsWith("other.env")) {
+          $("#edit").click(); await until(() => document.activeElement.isContentEditable);
+          await type("opened"); key("s", { ${MOD}: true });
+        }`);
+      const other = join(dir, "other.env");
+      await writeFile(other, "");
+      assert.equal((await run(file, "--detach")).code, 0);
+      await promisify(execFile)(app, [other], { env, timeout: 10_000 });
+      while (!(await readFile(other, "utf8")).includes("opened")) await new Promise((r) => setTimeout(r, 100));
     }),
     t.test("cancelling", async (t) => {
       const { file, run } = await setup(t, `$("#cancel").click();`);
@@ -64,6 +80,13 @@ test("requests", options, async (t) => {
       assert.equal(code, 12);
       assert.equal((await run("cancel", result.id)).code, 0);
       assert.equal((await run("wait", result.id)).code, 11);
+    }),
+    t.test("withdrawing still tells what was saved", async (t) => {
+      const { file, run, read } = await setup(t, `await type("x"); key("s", { ${MOD}: true });`);
+      const { result } = await run(file, "--detach", "--focus", "A");
+      while (!(await read()).startsWith("A=x")) await new Promise((r) => setTimeout(r, 100));
+      await run("cancel", result.id);
+      assert.deepEqual((await run("wait", result.id)).result.changed, ["A"]);
     }),
     t.test("a change on disk while editing asks first", async (t) => {
       const { file, run, read } = await setup(t, `

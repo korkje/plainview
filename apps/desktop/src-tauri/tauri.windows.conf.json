@@ -1,0 +1,18 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": [
+      "nsis"
+    ],
+    "fileAssociations": null,
+    "resources": {
+      "../../../target/release/plainview.exe": "plainview.exe",
+      "windows/path.ps1": "path.ps1"
+    },
+    "windows": {
+      "nsis": {
+        "installerHooks": "windows/hooks.nsh"
+      }
+    }
+  }
+}

@@ -7,7 +7,14 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 
-const bin = resolve("target/debug/plainview");
+const exe = process.platform === "win32" ? ".exe" : "";
+const bin = resolve(`target/debug/plainview${exe}`);
+export const app = resolve(`target/debug/plainview-app${exe}`);
+/** The key that shortcuts are taken with, as a property of a keyboard event. */
+export const MOD = process.platform === "darwin" ? "metaKey" : "ctrlKey";
+// Tiles of each test file. CI's Windows screen holds only two side by side, and
+// its machines are slow to start eight apps at once.
+export const together = process.platform === "darwin" ? 4 : 2;
 export const SECRET = "sk_test_do_not_leak";
 
 /** Runs in the page, before `script`. */
@@ -43,9 +50,12 @@ export async function setup(t, script, contents = "A=1\r\nB=secret2 # note\r\n")
     ${script} })();`);
   const slot = takeSlot(t);
   const env = { ...process.env, PLAINVIEW_E2E_SLOT: String(slot), PLAINVIEW_RUNTIME_DIR: runtime, PLAINVIEW_E2E_SCRIPT: page };
+  // Apps otherwise share one browser process on Windows, and one that starts
+  // while it is shutting down stays blank.
+  if (process.platform === "win32") env.WEBVIEW2_USER_DATA_FOLDER = join(runtime, "webview");
   const run = (...args) =>
     new Promise((done) => {
-      const child = spawn(bin, args, { env, timeout: 10_000 });
+      const child = spawn(bin, args, { env, timeout: 20_000 });
       const out = { stdout: "", stderr: "" };
       child.stdout.on("data", (d) => (out.stdout += d));
       child.stderr.on("data", (d) => (out.stderr += d));
@@ -55,23 +65,19 @@ export async function setup(t, script, contents = "A=1\r\nB=secret2 # note\r\n")
       });
     });
   t.after(async () => {
-    // The app holds this lock file open, so this finds exactly the one we started.
-    const pids = await new Promise((done) => {
-      let text = "";
-      const lsof = spawn("lsof", ["-t", join(runtime, "app.lock")]);
-      lsof.stdout.on("data", (d) => (text += d));
-      lsof.on("close", () => done(text.split("\n").filter(Boolean)));
-    });
-    for (const pid of pids) {
-      try {
-        process.kill(Number(pid));
-      } catch (error) {
-        if (error.code !== "ESRCH") throw error; // It has already quit.
-      }
+    const pid = await readFile(join(runtime, "app.pid"), "utf8").catch(() => null);
+    try {
+      if (pid) process.kill(Number(pid));
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error; // It has already quit.
     }
-    await rm(dir, { recursive: true });
+    // Windows takes a moment to let go of a stopped program's files.
+    await rm(dir, { recursive: true, maxRetries: 20, retryDelay: 100 }).catch((error) => {
+      // The browser's own processes can outlive the app and hold their files.
+      if (process.platform !== "win32") throw error;
+    });
   });
-  return { dir, file, run, read: () => readFile(file, "utf8") };
+  return { dir, file, run, env, read: () => readFile(file, "utf8") };
 }
 
 /** Creates a small Git project next to the other files. */

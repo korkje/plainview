@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use plainview_core::folder::{Change, Entry, Folder, Matches};
+use plainview_core::platform;
 use plainview_core::session::{Document, SaveResult};
 use serde::Serialize;
 use tauri::ipc::{Invoke, Response};
@@ -16,7 +17,7 @@ type Result<T> = std::result::Result<T, String>;
 
 pub fn all() -> impl Fn(Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
-        start, open_file, image, save, accept, finish, keep_open, choose, list, index, find, search, changes,
+        start, ready, open_file, image, save, accept, finish, keep_open, choose, list, index, find, search, changes,
         committed, open_link,
         set_unsaved, crate::menu::set_menu, crate::menu::show_menu, terminate, press, window_buttons
     ]
@@ -41,7 +42,8 @@ struct FileView {
 }
 
 fn shown(path: &std::path::Path) -> String {
-    plain(&path.to_string_lossy()).replace('\n', " ")
+    // Visible, because a name that looks like another is worse than an ugly one.
+    platform::slashed(path).chars().map(|c| if c == '\n' || plain(c.encode_utf8(&mut [0; 4])).is_empty() { '\u{fffd}' } else { c }).collect()
 }
 
 impl File {
@@ -71,7 +73,6 @@ fn session<T>(
 fn start(app: AppHandle, window: WebviewWindow, state: State<Plainview>) -> Option<Start> {
     let mut windows = state.windows();
     windows.get_mut(window.label()).map(|w| {
-        w.ready = true;
         if let (Some(folder), None) = (&w.folder, &w.watcher) {
             w.watcher = watch::Watcher::start(app, window.label().into(), folder.clone());
         }
@@ -83,6 +84,16 @@ fn start(app: AppHandle, window: WebviewWindow, state: State<Plainview>) -> Opti
             message: w.open.message.as_deref().map(|m| plain(m).chars().take(500).collect()),
             request: w.request.is_some(),
         }
+    })
+}
+
+/// The page now answers events. Returns whether the request was withdrawn before
+/// it could.
+#[tauri::command]
+fn ready(window: WebviewWindow, state: State<Plainview>) -> Result<bool> {
+    state.with(&window, |w| {
+        w.ready = true;
+        w.withdrawn
     })
 }
 
@@ -130,11 +141,15 @@ fn set_unsaved(window: WebviewWindow, state: State<Plainview>, unsaved: bool) ->
     state.with(&window, |w| w.unsaved = unsaved)
 }
 
-/// Lets a test quit as the Dock does.
+/// Lets a test quit, on macOS as the Dock does.
 #[tauri::command]
-fn terminate() {
+fn terminate(app: AppHandle) {
     #[cfg(all(feature = "e2e", target_os = "macos"))]
     crate::macos::terminate();
+    // Elsewhere there is only the app's own way to quit.
+    #[cfg(all(feature = "e2e", not(target_os = "macos")))]
+    crate::quit(&app);
+    let _ = app;
 }
 
 /// Lets a test press a key with ⌘ held, as the system reports it.
@@ -170,7 +185,7 @@ fn choose(app: AppHandle, folder: bool) {
 #[tauri::command(async)]
 fn list(window: WebviewWindow, state: State<Plainview>, path: String) -> Result<Vec<Entry>> {
     let folder = folder(&window, &state)?;
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     state.with(&window, |w| {
         if let (Some(watcher), Ok(path)) = (&mut w.watcher, folder.resolve(&path)) {
             watcher.add(&path);
@@ -212,7 +227,6 @@ pub fn open_link(url: String) -> Result<()> {
     if !matches!(url.scheme(), "http" | "https") {
         return Err("Only web links can be opened".into());
     }
-    let program = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    let status = std::process::Command::new(program).arg(url.as_str()).status().map_err(|e| e.to_string())?;
+    let status = platform::browser().arg(url.as_str()).status().map_err(|e| e.to_string())?;
     if status.success() { Ok(()) } else { Err("The link could not be opened".into()) }
 }

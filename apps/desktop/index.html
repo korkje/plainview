@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Plainview</title>
+    <title>plainview</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
@@ -19,7 +19,8 @@
         <div id="path" data-tauri-drag-region></div>
         <span id="state" role="status"></span>
         <div class="tools">
-          <button id="reveal" title="Show all values" hidden aria-pressed="false">Values</button>
+          <button id="wrap" hidden aria-pressed="false">Wrap</button>
+          <button id="reveal" hidden aria-pressed="false">Show Values</button>
           <button id="diff" title="Show what changed since the last commit" hidden aria-pressed="false">Changes</button>
           <button id="preview" title="Show the formatted text" hidden aria-pressed="false">Preview</button>
           <button id="edit" title="Edit (E)" hidden aria-pressed="false">Edit</button>
@@ -27,10 +28,11 @@
           <button id="more" title="More" aria-label="More" hidden></button>
         </div>
       </header>
-      <section id="request" hidden aria-label="Request">
+      <section id="request" hidden aria-labelledby="message">
         <div>
-          <p id="message"></p>
+          <h1 id="message"></h1>
           <small>Asked by a command on this computer, about <span id="about"></span></small>
+          <small id="told">It is told which keys you change, not their values</small>
         </div>
         <button id="cancel" class="filled">Cancel</button>
         <button id="done" class="primary">Done</button>

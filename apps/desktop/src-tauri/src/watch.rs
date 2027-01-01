@@ -8,6 +8,7 @@ use std::time::Duration;
 use ignore::gitignore::Gitignore;
 use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 use plainview_core::folder::Folder;
+use plainview_core::{file, platform};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -18,8 +19,20 @@ use crate::Plainview;
 pub fn open_files(app: AppHandle) {
     loop {
         std::thread::sleep(Duration::from_millis(300));
-        for (label, window) in app.state::<Plainview>().windows().iter_mut().filter(|(_, w)| w.ready) {
-            if let Some(Ok(Some(document))) = window.file.session().map(|s| s.poll()) {
+        let state = app.state::<Plainview>();
+        let open: Vec<_> = state
+            .windows()
+            .iter_mut()
+            .filter(|(_, w)| w.ready)
+            .filter_map(|(label, w)| Some((label.clone(), w.file.session()?.path().to_owned())))
+            .collect();
+        for (label, path) in open {
+            // A disk that does not answer must not hold up the other windows.
+            let stamp = file::stamp(&path);
+            let mut windows = state.windows();
+            let session = windows.get_mut(&label).and_then(|w| w.file.session());
+            let Some(session) = session.filter(|s| s.path() == path && s.is_outdated(&stamp)) else { continue };
+            if let Ok(Some(document)) = session.poll() {
                 let _ = app.emit_to(label.as_str(), "disk", document);
             }
         }
@@ -28,7 +41,7 @@ pub fn open_files(app: AppHandle) {
 
 /// Watches a folder for as long as it exists.
 pub struct Watcher {
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    #[cfg_attr(any(target_os = "macos", windows), allow(dead_code))]
     inner: RecommendedWatcher,
 }
 
@@ -45,9 +58,10 @@ impl Watcher {
             let _ = sender.send(event);
         })
         .ok()?;
-        // macOS watches a whole tree at once. Elsewhere that costs a watch per
+        // macOS and Windows watch a whole tree at once. Linux needs a watch per
         // folder, `node_modules` included, so only folders in view are added.
-        let mode = if cfg!(target_os = "macos") { RecursiveMode::Recursive } else { RecursiveMode::NonRecursive };
+        let recursive = cfg!(any(target_os = "macos", windows));
+        let mode = if recursive { RecursiveMode::Recursive } else { RecursiveMode::NonRecursive };
         inner.watch(folder.root(), mode).ok()?;
         std::thread::spawn(move || {
             let (ignored, _) = Gitignore::new(folder.root().join(".gitignore"));
@@ -56,14 +70,13 @@ impl Watcher {
                 let mut changed = Changed::default();
                 let mut relevant = false;
                 for event in std::iter::once(first).chain(events.try_iter()).flatten() {
-                    for path in &event.paths {
+                    for path in event.paths.iter().filter(|p| !p.file_name().is_some_and(file::is_temporary)) {
                         relevant |= is_relevant(folder.root(), path, &ignored);
                         if !event.kind.is_access()
                             && let Some(parent) = path.parent().and_then(|p| p.strip_prefix(folder.root()).ok())
                             && !parent.starts_with(".git")
-                            && let Some(parent) = parent.to_str()
                         {
-                            changed.folders.insert(parent.into());
+                            changed.folders.insert(platform::slashed(parent));
                         }
                     }
                 }
@@ -76,7 +89,7 @@ impl Watcher {
         Some(Self { inner })
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     pub fn add(&mut self, folder: &Path) {
         let _ = self.inner.watch(folder, RecursiveMode::NonRecursive);
     }

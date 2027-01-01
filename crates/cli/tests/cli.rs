@@ -39,7 +39,8 @@ fn stdout(output: &Output) -> String {
 #[test]
 fn requests_end_with_the_documented_result() {
     let dir = TempDir::new().unwrap();
-    let runtime = dir.path().join("run");
+    // A name outside ASCII, which the socket's path must survive.
+    let runtime = dir.path().join("run æ");
     let env_file = dir.path().join(".env");
     fs::write(&env_file, "A=1\n").unwrap();
     let path = env_file.to_str().unwrap();
@@ -48,6 +49,8 @@ fn requests_end_with_the_documented_result() {
 
     let (sender, opened) = mpsc::channel();
     let requests = Arc::new(Requests::default());
+    // The second time finds the socket that the first left behind.
+    drop(server::bind().unwrap().unwrap());
     let bound = server::bind().unwrap().unwrap();
     assert!(server::bind().unwrap().is_none(), "only one app may run");
     let store = requests.clone();
