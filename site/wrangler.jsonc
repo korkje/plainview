@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "plainview-site",
+  "compatibility_date": "2026-12-01",
+  // Static files only, no Worker script.
+  "assets": { "directory": "dist", "not_found_handling": "404-page" },
+  // A redirect rule in the zone covers *.ola.dev. It needs an exception for this name.
+  "routes": [{ "pattern": "plainview.ola.dev", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}

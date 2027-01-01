@@ -1,6 +1,8 @@
 # Plainview
 
-A small desktop app for looking at code. Open a file, read it, change a value when you need to. Agents can open it for you and find out what you did.
+A small desktop app for looking at code. [Website and docs](https://plainview.ola.dev)
+
+Open a file, read it, change a value when you need to. Agents can open it for you and find out what you did.
 
 **Early days.** It has only been tried on macOS, and there are no downloads yet. [SPEC.md](SPEC.md) describes where this is going.
 

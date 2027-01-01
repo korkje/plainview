@@ -1,0 +1,28 @@
+---
+import { getCollection, render } from "astro:content";
+import { Docs } from "../../components/Docs";
+import Html from "../../components/Html.astro";
+
+export async function getStaticPaths() {
+  // In the order of the menu. The build fails if this and docs/ do not match.
+  const order = ["getting-started", "viewing", "agents", "cli", "security"];
+  const entries = await getCollection("docs");
+  const title = (body = "") => /^# (.+)$/m.exec(body)?.[1] ?? "";
+  const pages = order.map((id) => {
+    const entry = entries.find((e) => e.id === id);
+    if (!entry) throw new Error(`docs/${id}.md is missing`);
+    return { id, title: title(entry.body), entry };
+  });
+  if (pages.length !== entries.length) throw new Error("A page in docs/ is missing from the menu");
+  const menu = pages.map(({ id, title }) => ({ id, title }));
+  return pages.map(({ id, title, entry }) => ({ params: { page: id }, props: { title, entry, menu } }));
+}
+
+const { title, entry, menu } = Astro.props;
+const { Content } = await render(entry);
+const description = /^# .+\n+([^\n#]+)/.exec(entry.body ?? "")?.[1] ?? title;
+---
+
+<Html title={`${title} | Plainview`} description={description}>
+  <Docs pages={menu} current={Astro.params.page}><Content /></Docs>
+</Html>
