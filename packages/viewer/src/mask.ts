@@ -9,21 +9,22 @@ const reveal = StateEffect.define<number>();
 export const revealAll = StateEffect.define<boolean>();
 
 class Mask extends WidgetType {
-  constructor(readonly anchor: number) {
+  constructor(readonly anchor: number, readonly key: string | null) {
     super();
   }
   override eq(other: Mask) {
-    return other.anchor === this.anchor;
+    return other.anchor === this.anchor && other.key === this.key;
   }
   toDOM(view: EditorView) {
-    const button = document.createElement("span");
+    const button = document.createElement("button");
+    button.type = "button";
     button.className = "pv-mask";
     button.textContent = MASK;
     button.title = "Show value";
-    button.setAttribute("role", "button");
-    button.setAttribute("aria-label", "Hidden value. Click to show.");
-    button.onmousedown = (event) => {
-      event.preventDefault();
+    button.setAttribute("aria-label", this.key === null ? "Show hidden value" : `Show value of ${this.key}`);
+    // The editor would move the cursor first.
+    button.onmousedown = (event) => event.preventDefault();
+    button.onclick = () => {
       const at = view.posAtDOM(button);
       view.dispatch({
         effects: reveal.of(this.anchor),
@@ -63,7 +64,7 @@ function decorate(state: EditorState, { entries, shown, all }: Omit<MaskState, "
     for (let pos = entry.valueFrom; pos <= entry.valueTo; ) {
       const line = state.doc.lineAt(pos);
       const to = Math.min(line.to, entry.valueTo);
-      if (to > pos) ranges.push(Decoration.replace({ widget: new Mask(entry.from) }).range(pos, to));
+      if (to > pos) ranges.push(Decoration.replace({ widget: new Mask(entry.from, entry.key) }).range(pos, to));
       pos = line.to + 1;
     }
   }

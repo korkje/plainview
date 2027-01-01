@@ -28,11 +28,12 @@ export function openPalette<T extends Item>({ placeholder, initial, code, query,
   input.autocapitalize = "off";
   input.setAttribute("autocorrect", "off");
   input.setAttribute("role", "combobox");
-  input.setAttribute("aria-expanded", "true");
+  input.setAttribute("aria-label", placeholder);
   input.setAttribute("aria-controls", "pv-results");
   const list = document.createElement("div");
   list.id = "pv-results";
   list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", "Results");
   const note = document.createElement("p");
   note.setAttribute("role", "status");
   dialog.append(input, list, note);
@@ -57,7 +58,9 @@ export function openPalette<T extends Item>({ placeholder, initial, code, query,
     const row = list.children[selected];
     row?.setAttribute("aria-selected", "true");
     row?.scrollIntoView({ block: "nearest" });
-    input.setAttribute("aria-activedescendant", row?.id ?? "");
+    input.setAttribute("aria-expanded", String(!!row));
+    if (row) input.setAttribute("aria-activedescendant", row.id);
+    else input.removeAttribute("aria-activedescendant");
   };
   const update = async () => {
     const mine = ++latest;

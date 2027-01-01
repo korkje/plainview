@@ -142,7 +142,7 @@ function show(file: app.FileView, path: string, line?: number | null) {
   };
   current = opened;
   if (file.document) {
-    const viewer = new Viewer({ parent: main, text: file.document.text, env: file.env, path, onChange: render });
+    const viewer = new Viewer({ parent: main, text: file.document.text, env: file.env, path, onChange: render, describedBy: isRequest ? "message about" : undefined });
     viewer.wrap = settings.wrap;
     opened.viewer = viewer;
     if (canPreview(opened)) void setPreview(!line && !opened.showChanges);
@@ -358,7 +358,13 @@ const close = (cancelled: boolean) =>
 /** The button says that it saves, so it does not ask. */
 const done = () =>
   exclusively(async () => {
-    if (!current?.viewer?.dirty || (await save())) await app.finish(false);
+    const button = $<HTMLButtonElement>("#done");
+    button.disabled = true;
+    try {
+      if (!current?.viewer?.dirty || (await save())) await app.finish(false);
+    } finally {
+      button.disabled = false;
+    }
   });
 
 const saveNow = () => exclusively(async () => void (await save()));
@@ -480,6 +486,7 @@ function resizeSidebar(event: PointerEvent) {
 
 $("#message").textContent = begin.message ?? "Have a look, and say when you are done.";
 $("#about").textContent = begin.file?.path ?? folder ?? "";
+$("#told").hidden = !begin.file?.env;
 $("#reveal").onclick = () => {
   revealed = !revealed;
   current?.viewer?.revealAll(revealed);
@@ -520,7 +527,7 @@ const commands: Record<string, [title: () => string | null, run: () => void]> = 
   openFolder: [() => "Open Folder…", () => void app.choose(true)],
   close: [() => "Close", () => void close(false)],
   save: [() => current?.viewer ? "Save" : null, saveNow],
-  finish: [() => isRequest ? "Finish Request" : null, done],
+  finish: [() => isRequest ? "Finish Request" : null, () => $("#done").click()],
   cancel: [() => isRequest ? "Cancel Request" : null, cancel],
   undo: [() => "Undo", () => history("undo")],
   redo: [() => "Redo", () => history("redo")],
@@ -564,6 +571,7 @@ function history(command: "undo" | "redo") {
 }
 
 window.addEventListener("keydown", (event) => {
+  if (event.key === "Tab") document.documentElement.toggleAttribute("data-tabbing", true);
   if (document.querySelector("dialog")) return;
   const typing = (event.target as Element).closest("input, [contenteditable=true]");
   if (isCommand(event)) {
@@ -583,7 +591,8 @@ window.addEventListener("keydown", (event) => {
   } else if (event.key === "e" && !typing && !event.altKey && !event.ctrlKey && !event.metaKey) {
     event.preventDefault();
     void startEditing();
-  } else if (event.key === "Escape" && !event.defaultPrevented && current?.viewer) {
+  } else if (event.key === "Escape" && current?.viewer && !main.querySelector(".cm-search")) {
+    // While searching, it closes the search.
     current.viewer.editing = false;
   }
 }, { capture: true });
@@ -627,6 +636,7 @@ if (begin.file) {
 }
 render();
 
+window.addEventListener("pointerdown", () => document.documentElement.toggleAttribute("data-tabbing", false));
 window.addEventListener("blur", () => document.documentElement.toggleAttribute("data-inactive", true));
 window.addEventListener("focus", () => document.documentElement.toggleAttribute("data-inactive", false));
 window.addEventListener("resize", () =>

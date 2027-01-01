@@ -7,13 +7,15 @@
   --raised: light-dark(#ffffff, #24272d);
   --text: light-dark(#1b1e23, #e5e8ec);
   --quiet: light-dark(#646b76, #979ea9);
-  --faint: light-dark(#8b929d, #6b727d);
+  --faint: light-dark(#686f79, #929aa5);
+  --on-fill: light-dark(#5d646f, #a9b0bb);
   --line: light-dark(rgb(0 0 0 / 0.09), rgb(255 255 255 / 0.08));
   --hover: light-dark(rgb(0 0 0 / 0.05), rgb(255 255 255 / 0.06));
   --fill: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.1));
   --fill-strong: light-dark(rgb(0 0 0 / 0.11), rgb(255 255 255 / 0.15));
   --primary: light-dark(#2463c4, #2f6bd0);
-  --primary-hover: light-dark(#1d55ac, #3b78de);
+  --primary-hover: light-dark(#1d55ac, #326dcc);
+  --primary-active: light-dark(#18498f, #285cb3);
   --accent: light-dark(#1f5cb8, #86b4f7);
   --select: light-dark(#cfe0fb, #2c456e);
   --warn: light-dark(#fdf3d7, #3a321b);
@@ -40,9 +42,12 @@ button:active { background: var(--fill-strong); }
 :root:not([data-mac]) * { scrollbar-width: thin; scrollbar-color: var(--faint) transparent; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button.filled { background: var(--fill); }
-button.filled:is(:hover, :active) { background: var(--fill-strong); }
+button.filled:hover { background: var(--fill-strong); }
+button.filled:active { background: light-dark(rgb(0 0 0 / 0.15), rgb(255 255 255 / 0.2)); }
 button.primary { background: var(--primary); color: #fff; }
-button.primary:is(:hover, :active) { background: var(--primary-hover); }
+button.primary:hover { background: var(--primary-hover); }
+button.primary:active { background: var(--primary-active); }
+button:disabled { opacity: 0.55; pointer-events: none; }
 button.destructive { color: light-dark(#b3261e, #ff8f86); }
 
 /* Frame */
@@ -66,16 +71,16 @@ header.titlebar { gap: 10px; padding: 0 5px 0 16px; box-shadow: inset 0 -1px var
 .tools button[aria-pressed="true"] { background: var(--fill); color: var(--text); }
 #more::before { content: ""; width: 14px; height: 14px; background: radial-gradient(circle, currentColor 1.25px, transparent 1.75px) 0 0 / 4.67px 100%; }
 /* A window behind others steps back, as the system's own title bars do. */
-[data-inactive] :is(.titlebar > *, .segments, #request) { opacity: 0.55; }
+[data-inactive] :is(.titlebar > *, .segments) { opacity: 0.55; }
 
 /* A request is why the window is open, so here the question leads and not the file. */
 #request { display: flex; align-items: center; gap: 8px; padding: 12px 14px 16px 16px; box-shadow: inset 0 -1px var(--line); }
 header:has(+ #request:not([hidden])) { box-shadow: none; }
 #request div { flex: 1; min-width: 0; margin-right: 12px; }
-#message { max-height: 7em; overflow: auto; overflow-wrap: anywhere; white-space: pre-line; font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.01em; user-select: text; }
+#message { margin: 0; max-height: 7em; overflow: auto; overflow-wrap: anywhere; white-space: pre-line; font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.01em; user-select: text; }
 #request small { display: block; margin-top: 2px; line-height: 16px; }
 #about { color: var(--text); overflow-wrap: anywhere; user-select: text; }
-#request button { height: 30px; padding: 0 14px 1px; border-radius: 7px; font-size: 13px; }
+#request button { min-width: 84px; height: 30px; padding: 0 14px 1px; border-radius: 7px; font-size: 13px; }
 #notice { padding: 7px 16px; font-size: 12px; background: var(--warn); }
 main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 main > img { display: block; max-width: 100%; max-height: 100%; margin: auto; object-fit: contain; }
@@ -87,7 +92,7 @@ kbd { min-width: 36px; font: inherit; color: var(--text); text-align: right; }
 
 /* A choice between two lists */
 .segments { flex: none; display: flex; margin: 0 10px 8px; padding: 2px; border-radius: 7px; background: var(--fill); }
-.segments button { flex: 1; height: 20px; border-radius: 5px; color: var(--quiet); }
+.segments button { flex: 1; height: 20px; border-radius: 5px; color: var(--on-fill); }
 .segments button:hover { background: none; color: var(--text); }
 .segments button[aria-pressed="true"] { background: light-dark(#ffffff, #454a54); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / 0.14); }
 .count { color: var(--quiet); font-variant-numeric: tabular-nums; }
@@ -111,11 +116,14 @@ kbd { min-width: 36px; font: inherit; color: var(--text); text-align: right; }
 .pv-row.ignored .name { color: var(--faint); }
 .pv-row.ignored.folder::before { background: var(--faint); }
 .pv-row[aria-selected="true"] { background: var(--fill); }
+[aria-selected="true"] > small { color: var(--on-fill); }
 .pv-tree:focus-visible .pv-row.active { box-shadow: inset 0 0 0 1.5px var(--accent); }
 
 /* Code */
 .cm-editor { height: 100%; }
 .cm-editor.cm-focused { outline: none; }
+/* Only for those who move with the keyboard, because every file has the focus when it opens. */
+[data-tabbing] :is(.cm-content[contenteditable="false"], .pv-markdown):focus { box-shadow: inset 0 0 0 2px var(--accent); }
 .cm-editor .cm-scroller { font: var(--code-size)/1.6 var(--mono); cursor: text; }
 .cm-editor .cm-content { padding: 10px 0; user-select: text; }
 .cm-editor .cm-line { padding: 0 16px 0 10px; }
@@ -141,14 +149,16 @@ html .cm-editor .cm-insertedLine { text-decoration: none; }
 html .cm-editor .cm-deletedChunk { padding: 0; background: light-dark(rgb(200 50 40 / 0.07), rgb(255 110 100 / 0.09)); }
 html .cm-editor .cm-deletedChunk .cm-deletedLine { padding: 0 16px 0 10px; }
 html .cm-editor.cm-merge-b .cm-changedText { background: light-dark(rgb(44 140 70 / 0.2), rgb(100 200 130 / 0.22)); border-radius: 2px; }
-html .cm-editor .cm-deletedChunk .cm-deletedText { background: light-dark(rgb(200 50 40 / 0.18), rgb(255 110 100 / 0.24)); border-radius: 2px; text-decoration: none; }
+html .cm-editor .cm-deletedChunk .cm-deletedText { background: light-dark(rgb(200 50 40 / 0.18), rgb(255 110 100 / 0.24)); border-radius: 2px; text-decoration: line-through 1px; }
+html .cm-editor :is(.cm-changedText, .cm-deletedText) .pv-number { color: light-dark(#874007, #e5b583); }
 html .cm-editor .cm-changeGutter { width: 3px; margin-left: -3px; }
 html .cm-editor.cm-merge-b .cm-changedLineGutter { background: light-dark(#4ba362, #5aa872); }
 html .cm-editor.cm-merge-b .cm-deletedLineGutter { background: light-dark(#d5584d, #d0675e); }
 .pv-differs { background: var(--warn) !important; }
 .pv-key { color: var(--accent); }
 .pv-comment { color: var(--quiet); }
-.pv-mask { color: var(--faint); cursor: pointer; letter-spacing: 1px; }
+.pv-mask { display: inline; height: auto; padding: 0; border-radius: 3px; color: light-dark(#8b929d, #6b727d); font: inherit; letter-spacing: 1px; text-box: normal; cursor: pointer; }
+.pv-mask:is(:hover, :active) { background: none; }
 .pv-mask:hover { color: var(--text); }
 .pv-keyword { color: light-dark(#8a2f9c, #d3a0e4); }
 .pv-string { color: light-dark(#2c6b38, #a0cfa2); }
@@ -172,6 +182,7 @@ dialog::backdrop { background: light-dark(rgb(30 35 45 / 0.16), rgb(0 0 0 / 0.4)
 }
 h2 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
 h3 { margin: 0 0 6px; font-size: 12px; font-weight: 500; color: var(--quiet); }
+.pv-buttons button { min-width: 84px; }
 .pv-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 .versions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
 .versions > div { min-width: 0; }

@@ -17,6 +17,8 @@ export interface ViewerOptions {
   compareWith?: string;
   /** Called when editing starts or stops, and when the text or dirty state may have changed. */
   onChange?: () => void;
+  /** IDs of elements that say what to do with the file, for screen readers. */
+  describedBy?: string;
 }
 
 const commands = { undo, redo, findNext, findPrevious, find: openSearchPanel };
@@ -70,7 +72,7 @@ export class Viewer {
           this.changes.of([]),
           highlighting,
           // Lets the keyboard scroll, search and copy while read-only.
-          EditorView.contentAttributes.of({ tabindex: "0", "aria-label": "File contents" }),
+          EditorView.contentAttributes.of({ tabindex: "0", "aria-label": "File contents", ...(options.describedBy && { "aria-describedby": options.describedBy }) }),
           lineNumbers(),
           history(),
           drawSelection(),

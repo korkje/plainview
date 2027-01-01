@@ -25,7 +25,7 @@ test("masks every value, including stray and commented-out ones", () => {
 
 test("reveals one value, or all", () => {
   open("A=secret1\nB=secret2");
-  document.querySelector(".pv-mask")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+  document.querySelector(".pv-mask")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   expect(shown()).toContain("secret1");
   expect(shown()).not.toContain("secret2");
   viewer.revealAll(true);
@@ -106,7 +106,7 @@ test("files are read-only until editing starts", () => {
 
 test("loading new text keeps revealed values revealed and others hidden", () => {
   open("A=secret1\nB=secret2");
-  document.querySelector(".pv-mask")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+  document.querySelector(".pv-mask")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   viewer.load("NEW=secret3\nA=secret1\nB=secret2");
   expect(viewer.text).toBe("NEW=secret3\nA=secret1\nB=secret2");
   expect(shown()).not.toContain("secret2");

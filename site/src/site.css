@@ -29,3 +29,6 @@ body { margin: 0; }
 .prose td:first-child { white-space: nowrap; }
 .astro-code, .astro-code span { color: var(--shiki-light); }
 .dark :is(.astro-code, .astro-code span) { color: var(--shiki-dark); }
+
+/* The lighter hover colour of the theme leaves white text hard to read. */
+.dark .rt-Button.rt-variant-solid:hover { background: #405fd0; }

@@ -42,8 +42,8 @@ export function Home() {
         <Section size="2" pb="6">
           <Heading size={{ initial: "8", sm: "9" }} mb="4">Just the code, please.</Heading>
           <Text as="p" size={{ initial: "4", sm: "5" }} color="gray" className="lead">
-            Agents write most of it now, so you rarely need an IDE. You still need to read a file, check a change
-            or fix a value. Plainview is a small, fast app for exactly that.
+            Open a file, review a change or fix a value. Plainview is a small, fast code viewer that your agent can
+            open for you.
           </Text>
           <Flex gap="3" mt="5" wrap="wrap">
             <Button size="3" asChild><a href="/docs/getting-started/">Get started</a></Button>
