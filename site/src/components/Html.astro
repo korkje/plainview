@@ -1,6 +1,7 @@
 ---
 import "@radix-ui/themes/styles.css";
 import "../site.css";
+import { ClientRouter } from "astro:transitions";
 
 interface Props {
   title: string;
@@ -27,6 +28,8 @@ const url = new URL(Astro.url.pathname, Astro.site);
     <link rel="canonical" href={url} />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <script is:inline src="/theme.js"></script>
+    <ClientRouter fallback="swap" />
+    <script>import "../navigation";</script>
   </head>
   <body><slot /></body>
 </html>

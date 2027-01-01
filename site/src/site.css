@@ -1,5 +1,5 @@
 /* The same as the page. Phones extend it behind the bars of the browser. */
-html { background: #fff; scrollbar-gutter: stable; }
+html { background: #fff; scrollbar-gutter: stable; -webkit-tap-highlight-color: transparent; }
 html.dark { background: #111113; }
 body { margin: 0; background: inherit; }
 :is(h1, h2, h3) { text-wrap: balance; }
@@ -12,12 +12,24 @@ body { margin: 0; background: inherit; }
 .more { color: var(--accent-11); font-weight: 500; }
 
 .pages { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
-.pages a { position: relative; display: block; padding: 6px 12px; border-radius: var(--radius-2); color: var(--gray-11); text-decoration: none; font-size: 15px; transition: background-color 0.15s, color 0.15s; }
-.pages a:hover { background: var(--gray-3); }
-.pages [aria-current] { background: none; color: var(--accent-11); }
-/* On its own, so that it can slide to the next page's place. */
-.pages [aria-current]::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--accent-a3); view-transition-name: current; }
-@media (min-width: 1024px) { .pages { position: sticky; top: 24px; } }
+.pages a { display: block; padding: 6px 12px; border-radius: var(--radius-2); color: var(--gray-11); text-decoration: none; font-size: 15px; transition: background-color 0.15s, color 0.15s; }
+.pages [aria-current] { background: var(--accent-3); color: var(--accent-11); }
+@media (hover: hover) { .pages a:not([aria-current]):hover { background: var(--gray-3); } }
+.pages a:not([aria-current]):active { background: var(--gray-4); }
+.pages-button { display: none; }
+@media (min-width: 1024px) { .menu { position: sticky; top: 24px; } }
+/* On small screens the menu opens from a button that names the page. */
+@media (max-width: 1023px) {
+  .menu { position: relative; z-index: 1; }
+  .js .pages-button { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 10px 14px; border: 0; border-radius: var(--radius-3); background: var(--gray-3); color: var(--gray-12); font: 500 15px/1.5 var(--default-font-family); text-align: left; }
+  .pages-button:active { background: var(--gray-4); }
+  .pages-button svg { color: var(--gray-10); transition: rotate 0.2s; }
+  .pages-button[aria-expanded="true"] svg { rotate: 180deg; }
+  .js .pages { position: absolute; inset: calc(100% + 6px) 0 auto; padding: 6px; border-radius: var(--radius-4); background: var(--color-panel-solid); box-shadow: 0 0 0 1px var(--gray-a5), 0 16px 40px -12px var(--black-a8); }
+  .js .pages a { padding: 10px 12px; }
+  .js .pages-button[aria-expanded="false"] + .pages { visibility: hidden; }
+  @media (prefers-reduced-motion: no-preference) { .pages-button[aria-expanded="true"] + .pages { animation: drop 0.16s cubic-bezier(0.2, 0.7, 0.2, 1); } }
+}
 
 .prose { line-height: 1.65; color: var(--gray-12); }
 .prose h1 { margin: 0 0 16px; font-size: 32px; line-height: 1.2; }
@@ -38,48 +50,27 @@ body { margin: 0; background: inherit; }
 /* The lighter hover colour of the theme leaves white text hard to read. */
 .dark .rt-Button.rt-variant-solid:hover { background: #405fd0; }
 
-/* Moving between pages: the new one fades in on top of the old, which stays until
-   it is covered. The header stays put, and so does the menu of the docs. */
-@view-transition { navigation: auto; }
+/* Moving between pages: the new content fades in on top of the old, which stays in
+   full until it is covered. The header and the menu are left out of the fade. */
 header { view-transition-name: header; }
-nav:has(> .pages) { view-transition-name: pages; }
-::view-transition-group(root), ::view-transition-group(header), ::view-transition-group(pages), ::view-transition-old(*), ::view-transition-new(*) { animation: none; mix-blend-mode: normal; }
-::view-transition-group(current) { animation-duration: 0s; }
-::view-transition-new(header):not(:only-child), ::view-transition-new(pages):not(:only-child), ::view-transition-new(current):not(:only-child) { display: none; }
+.menu { view-transition-name: menu; }
+::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; mix-blend-mode: normal; }
+::view-transition-old(header), ::view-transition-old(menu) { display: none; }
 
 @media (prefers-reduced-motion: no-preference) {
-  html { scroll-behavior: smooth; }
-  ::view-transition-new(root), ::view-transition-new(pages):only-child, ::view-transition-new(current):only-child {
-    animation: appear 0.2s ease-out both;
-  }
-  ::view-transition-group(current) {
-    animation-duration: 0.32s;
-    animation-timing-function: cubic-bezier(0.3, 1.3, 0.5, 1);
-  }
-  .rise > * { animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
-  .rise > :nth-child(2) { animation-delay: 0.06s; }
-  .rise > :nth-child(3) { animation-delay: 0.12s; }
-  .rise > :nth-child(4) { animation-delay: 0.18s; }
-  .rise + picture { display: block; animation: rise 0.8s 0.2s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
-  /* Pictures further down come closer as they are scrolled into view. */
-  @supports (animation-timeline: view()) {
-    :is(section, .rt-Box) > picture { display: block; animation: approach linear both; animation-timeline: view(); animation-range: entry 0% entry 70%; }
-  }
+  ::view-transition-new(root), ::view-transition-new(menu):only-child { animation: appear 0.18s ease-out both; }
   .rt-Button { transition: background-color 0.15s, scale 0.15s; }
   .rt-Button:active { scale: 0.97; }
 }
 @keyframes appear { from { opacity: 0; } }
-@keyframes rise { from { opacity: 0; translate: 0 14px; } }
-@keyframes approach { from { opacity: 0.3; translate: 0 36px; scale: 0.97; } }
+@keyframes drop { from { translate: 0 -6px; } }
 
 .mark .v { fill: light-dark(#f2683d, #ff885e); }
 html { color-scheme: light; }
 html.dark { color-scheme: dark; }
 @media (prefers-reduced-motion: no-preference) {
   .mark mask path { stroke-dasharray: 1; }
-  /* The v is written when the front page opens, and when the logo is pointed at. */
-  body:has(.rise) .mark mask path { animation: write 0.5s 0.15s cubic-bezier(0.5, 0, 0.2, 1) backwards; }
-  @media (hover: hover) { a:hover > .rt-Flex > .mark mask path { animation: write-again 0.4s cubic-bezier(0.5, 0, 0.2, 1); } }
+  /* The v is written again when the logo is pointed at. */
+  @media (hover: hover) { a:hover > .rt-Flex > .mark mask path { animation: write 0.4s cubic-bezier(0.5, 0, 0.2, 1); } }
 }
 @keyframes write { from { stroke-dashoffset: 1; } }
-@keyframes write-again { from { stroke-dashoffset: 1; } }

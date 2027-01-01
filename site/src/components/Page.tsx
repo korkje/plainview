@@ -31,7 +31,7 @@ export function Page({ children }: { children?: ReactNode }) {
             </Flex>
           </header>
         </Container>
-        <Box flexGrow="1">{children}</Box>
+        <Box flexGrow="1" id="content">{children}</Box>
         <Container size="3" px="4" flexGrow="0" mt="9" asChild>
           <footer>
             <Separator size="4" />
