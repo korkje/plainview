@@ -52,9 +52,9 @@ fn requests_end_with_the_documented_result() {
     // The second time finds the socket that the first left behind.
     drop(server::bind().unwrap().unwrap());
     let bound = server::bind().unwrap().unwrap();
-    assert!(server::bind().unwrap().is_none(), "only one app may run");
     let store = requests.clone();
     std::thread::spawn(move || bound.run(Arc::new(Windows(Mutex::new(sender))), store));
+    assert!(server::bind().unwrap().is_none(), "only one app may run");
     let next = || opened.recv_timeout(Duration::from_secs(10)).unwrap();
     let run = |args: &[&str]| plainview(&runtime, args).output().unwrap();
 

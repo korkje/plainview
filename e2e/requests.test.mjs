@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -57,6 +57,28 @@ test("requests", options, async (t) => {
       const { file, run } = await setup(t, `window.__TAURI_INTERNALS__.invoke("terminate");`);
       assert.equal((await run(file, "--wait")).code, 10);
     }),
+    t.test("quitting and starting again at once works every time", async (t) => {
+      const { file, run } = await setup(t, `window.__TAURI_INTERNALS__.invoke("terminate");`);
+      for (let i = 0; i < 4; i++) assert.equal((await run(file, "--wait")).code, 10, `start ${i + 1}`);
+    }),
+    // On macOS the system draws them.
+    t.test("the window's own close button asks about unsaved changes", { skip: process.platform === "darwin" }, async (t) => {
+      const { file, run, read } = await setup(t, `
+        await type("mine"); (await until(() => $("header .window-buttons .close"))).click();
+        (await button("Save")).click();`);
+      assert.equal((await run(file, "--wait", "--focus", "A")).code, 0);
+      assert.equal(await read(), "A=mine\r\nB=secret2 # note\r\n");
+    }),
+    t.test("unsaved changes keep Windows from logging off", { skip: process.platform !== "win32" }, async (t) => {
+      const { file, run } = await setup(t, `
+        const may = () => window.__TAURI_INTERNALS__.invoke("may_log_out");
+        const before = await may();
+        await type("mine"); const unsaved = await may();
+        key("s", { ctrlKey: true }); await until(() => $("#state").textContent === "");
+        await sleep(100);
+        if (before && !unsaved && await may()) $("#done").click(); else $("#cancel").click();`);
+      assert.equal((await run(file, "--wait", "--focus", "A")).code, 0);
+    }),
     // macOS does this itself, through events that a test cannot send.
     t.test("starting the app again opens the file in the running app", { skip: process.platform === "darwin" }, async (t) => {
       const { dir, file, run, env } = await setup(t, `
@@ -69,6 +91,15 @@ test("requests", options, async (t) => {
       assert.equal((await run(file, "--detach")).code, 0);
       await promisify(execFile)(app, [other], { env, timeout: 10_000 });
       while (!(await readFile(other, "utf8")).includes("opened")) await new Promise((r) => setTimeout(r, 100));
+    }),
+    t.test("starting the app without a file asks what to open", async (t) => {
+      const { dir, env } = await setup(t, `
+        await until(() => [...document.querySelectorAll("main button")].map((b) => b.textContent).join() === "Open Folder…,Open File…");`);
+      const child = spawn(app, [], { env, stdio: "ignore" });
+      t.after(() => child.kill());
+      const notes = () => readFile(join(dir, "run", "notes.txt"), "utf8").catch(() => "");
+      for (let i = 0; i < 150 && !(await notes()).includes("finished"); i++) await new Promise((r) => setTimeout(r, 100));
+      assert.match(await notes(), /finished/);
     }),
     t.test("cancelling", async (t) => {
       const { file, run } = await setup(t, `$("#cancel").click();`);
@@ -121,7 +152,7 @@ test("the title bar and the keys work with the system's", { skip: process.platfo
     const grown = size() - before;
     for (let i = 0; i < grown; i++) key("-", { metaKey: true }); // The size is remembered, also between tests.
     const box = $("#edit").getBoundingClientRect();
-    const apart = (await invoke("window_buttons"))[0] - (box.top + box.bottom) / 2;
+    const apart = (await invoke("window_buttons")).over[0] - (box.top + box.bottom) / 2;
     await invoke("save", { text: JSON.stringify({ grown, apart }), overwrite: null });
     $("#done").click();`);
   await run(file, "--wait");

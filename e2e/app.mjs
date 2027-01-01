@@ -20,7 +20,17 @@ export const SECRET = "sk_test_do_not_leak";
 /** Runs in the page, before `script`. */
 const helpers = `
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const until = async (find) => { for (;;) { const found = find(); if (found) return found; await sleep(20); } };
+  const note = (text) => window.__TAURI_INTERNALS__.invoke("note", { text: Math.round(performance.now()) + " " + text });
+  const until = async (find) => {
+    for (const start = Date.now(), told = { yet: false };;) {
+      const found = find(); if (found) return found;
+      if (!told.yet && Date.now() - start > 5000) {
+        told.yet = true;
+        void note("waiting for " + find + " hidden=" + document.hidden + " focus=" + document.hasFocus() + " top=" + $(".cm-scroller")?.scrollTop + "\\n" + document.body?.innerText.slice(0, 600));
+      }
+      await sleep(20);
+    }
+  };
   const $ = (selector) => document.querySelector(selector);
   const button = (label) => until(() => [...document.querySelectorAll("dialog button")].find((b) => b.textContent === label));
   const loaded = () => until(() => document.documentElement?.dataset.ready === "");
@@ -46,8 +56,8 @@ export async function setup(t, script, contents = "A=1\r\nB=secret2 # note\r\n")
   const runtime = join(dir, "run");
   if (contents !== null) await writeFile(file, contents);
   await writeFile(page, `(async () => { if (window.top !== window) return; ${helpers} await loaded();
-    setTimeout(() => { localStorage.setItem("stuck", document.body.innerText.slice(0, 600) + " top=" + $(".cm-scroller")?.scrollTop + " hidden=" + document.hidden); }, 7000);
-    ${script} })();`);
+    await note("starting"); ${script}
+    await note("finished"); })().catch((error) => window.top === window && window.__TAURI_INTERNALS__.invoke("note", { text: "failed: " + error }));`);
   const slot = takeSlot(t);
   const env = { ...process.env, PLAINVIEW_E2E_SLOT: String(slot), PLAINVIEW_RUNTIME_DIR: runtime, PLAINVIEW_E2E_SCRIPT: page };
   // Apps otherwise share one browser process on Windows, and one that starts
@@ -59,7 +69,8 @@ export async function setup(t, script, contents = "A=1\r\nB=secret2 # note\r\n")
       const out = { stdout: "", stderr: "" };
       child.stdout.on("data", (d) => (out.stdout += d));
       child.stderr.on("data", (d) => (out.stderr += d));
-      child.on("close", (code) => {
+      child.on("close", async (code) => {
+        if (code === null) console.error(`${t.name} hangs: ${await readFile(join(runtime, "notes.txt"), "utf8").catch(() => "the page never started")}`);
         assert.ok(!(out.stdout + out.stderr).includes(SECRET), "a secret leaked into the output");
         done({ ...out, code, result: out.stdout ? JSON.parse(out.stdout) : null });
       });

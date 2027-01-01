@@ -40,6 +40,8 @@ pub struct RequestResult {
 #[derive(Default)]
 pub struct Requests {
     all: Mutex<HashMap<String, RequestResult>>,
+    /// Those that ended, until someone hears about it.
+    untold: Mutex<HashMap<String, Instant>>,
     finished: Condvar,
 }
 
@@ -66,7 +68,30 @@ impl Requests {
     }
 
     pub fn get(&self, id: &str) -> Option<RequestResult> {
-        self.lock().get(id).cloned()
+        let result = self.lock().get(id).cloned()?;
+        Some(self.told(result))
+    }
+
+    fn untold(&self) -> MutexGuard<'_, HashMap<String, Instant>> {
+        self.untold.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn told(&self, result: RequestResult) -> RequestResult {
+        if result.status != Status::Pending {
+            self.untold().remove(&result.id);
+        }
+        result
+    }
+
+    /// Call before the app ends. Gives commands a moment to hear how their requests
+    /// ended, and longer if one that just ended has not been heard of: its command
+    /// may only now be about to ask.
+    pub fn farewell(&self) {
+        const PATIENCE: Duration = Duration::from_secs(1);
+        while self.untold().values().any(|ended| ended.elapsed() < PATIENCE) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        std::thread::sleep(Duration::from_millis(200));
     }
 
     /// Records how a request ended. Returns false if it had already ended.
@@ -77,6 +102,7 @@ impl Requests {
         };
         request.status = status;
         request.changed = changed;
+        self.untold().insert(id.into(), Instant::now());
         self.finished.notify_all();
         true
     }
@@ -88,7 +114,7 @@ impl Requests {
         loop {
             let request = all.get(id)?;
             if request.status != Status::Pending {
-                return Some(request.clone());
+                return Some(self.told(request.clone()));
             }
             all = match deadline.map(|d| d.saturating_duration_since(Instant::now())) {
                 Some(Duration::ZERO) => return Some(request.clone()),

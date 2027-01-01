@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use clap::{CommandFactory, Parser, Subcommand, error::ErrorKind};
 use plainview_core::env::{is_env_file, is_key};
 use plainview_core::platform::{self, Stream};
-use plainview_core::protocol::{Command, Open, Reply, connect, send};
+use plainview_core::protocol::{Command, LOST, Open, Reply, connect, send};
 use plainview_core::requests::RequestResult;
 
 /// Look at a file, change a value, and tell the caller what happened.
@@ -92,8 +92,18 @@ fn open(args: Args) -> Result<u8, String> {
         message: args.message,
         request: is_request,
     };
-    let stream = connect_or_start()?;
-    match send(stream, &Command::Open(open))? {
+    let open = Command::Open(open);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let reply = loop {
+        match send(connect_or_start()?, &open) {
+            // It is quitting, so wait for it to end and start it again.
+            Err(message) if message == LOST && Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            reply => break reply?,
+        }
+    };
+    match reply {
         Reply::Opened => Ok(0),
         Reply::Request { result } if args.wait => {
             eprintln!("plainview: waiting for request {}", result.id);

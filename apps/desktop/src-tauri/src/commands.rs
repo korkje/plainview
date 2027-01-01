@@ -19,7 +19,7 @@ pub fn all() -> impl Fn(Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         start, ready, open_file, image, save, accept, finish, keep_open, choose, list, index, find, search, changes,
         committed, open_link,
-        set_unsaved, crate::menu::set_menu, crate::menu::show_menu, terminate, press, window_buttons
+        set_unsaved, crate::menu::set_menu, crate::menu::show_menu, terminate, press, may_log_out, note, window_buttons
     ]
 }
 
@@ -136,8 +136,12 @@ fn finish(window: WebviewWindow, state: State<Plainview>, cancelled: bool) -> Re
 
 #[tauri::command]
 fn set_unsaved(window: WebviewWindow, state: State<Plainview>, unsaved: bool) -> Result<()> {
+    #[cfg(target_os = "linux")]
+    crate::linux::set_edited(&window, unsaved);
     #[cfg(target_os = "macos")]
     crate::macos::set_edited(&window, unsaved);
+    #[cfg(windows)]
+    crate::windows::set_edited(&window, unsaved);
     state.with(&window, |w| w.unsaved = unsaved)
 }
 
@@ -160,15 +164,52 @@ fn press(window: WebviewWindow, key: String) {
     let _ = (window, key);
 }
 
-/// See `macos::window_buttons`. Null where the system draws the whole title bar.
+/// Lets a test tell what it is doing, in case it hangs.
+#[tauri::command(async)]
+fn note(text: String) {
+    #[cfg(feature = "e2e")]
+    if let Ok(folder) = plainview_core::protocol::runtime_dir() {
+        use std::io::Write;
+        let file = std::fs::OpenOptions::new().create(true).append(true).open(folder.join("notes.txt"));
+        let _ = file.and_then(|mut file| writeln!(file, "{text}"));
+    }
+    let _ = text;
+}
+
+/// Lets a test ask what Windows does before logging off.
 #[tauri::command]
-fn window_buttons(window: WebviewWindow) -> Option<(f64, f64)> {
+fn may_log_out(window: WebviewWindow) -> bool {
+    #[cfg(all(feature = "e2e", windows))]
+    return crate::windows::may_log_out(&window);
+    #[cfg(not(all(feature = "e2e", windows)))]
+    {
+        let _ = window;
+        true
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "lowercase")]
+#[allow(dead_code, reason = "each system uses one of them")]
+enum Buttons {
+    /// The system draws them over the page. See `macos::window_buttons`.
+    Over(f64, f64),
+    /// The page draws them: those on the left, a colon, and those on the right.
+    Draw(String),
+}
+
+#[tauri::command]
+fn window_buttons(window: WebviewWindow) -> Option<Buttons> {
     #[cfg(target_os = "macos")]
-    return crate::macos::window_buttons(&window);
+    return crate::macos::window_buttons(&window).map(|(middle, end)| Buttons::Over(middle, end));
     #[cfg(not(target_os = "macos"))]
     {
         let _ = window;
-        None
+        #[cfg(target_os = "linux")]
+        let layout = crate::linux::button_layout();
+        #[cfg(not(target_os = "linux"))]
+        let layout = ":minimize,maximize,close".into();
+        Some(Buttons::Draw(layout))
     }
 }
 

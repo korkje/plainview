@@ -14,6 +14,8 @@ pub enum Command {
     Open(Open),
     /// The app was started again, from the system, with these files or none.
     Launch { paths: Vec<PathBuf> },
+    /// Answered by an app that can still open things.
+    Ping,
     Status { id: String },
     Wait { id: String, timeout: Option<u64> },
     Cancel { id: String },
@@ -53,17 +55,19 @@ pub fn connect() -> io::Result<Stream> {
     Stream::connect(socket_path()?)
 }
 
+/// What `send` says if the app ended meanwhile.
+pub const LOST: &str = "the app closed before it could answer";
+
 /// Sends a command to the app and waits for its reply.
 pub fn send(mut stream: Stream, command: &Command) -> Result<Reply, String> {
-    let lost = "the app closed before it could answer";
     let mut line = serde_json::to_vec(command).map_err(|e| e.to_string())?;
     line.push(b'\n');
     platform::allow_focus();
-    stream.write_all(&line).map_err(|_| lost)?;
+    stream.write_all(&line).map_err(|_| LOST)?;
     let mut reply = String::new();
-    BufReader::new(stream).read_line(&mut reply).map_err(|_| lost)?;
+    BufReader::new(stream).read_line(&mut reply).map_err(|_| LOST)?;
     if reply.is_empty() {
-        return Err(lost.into());
+        return Err(LOST.into());
     }
     serde_json::from_str(&reply).map_err(|_| "unexpected reply from the app".into())
 }
