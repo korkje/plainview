@@ -80,7 +80,8 @@ test("folders", { concurrency: together, timeout: 120_000 }, async (t) => {
         if ($("#wrap").hidden || $("#wrap").getAttribute("aria-pressed") !== "true") return;
         // What is wrapped starts as far in as the line does.
         const text = document.createTreeWalker(line(), NodeFilter.SHOW_TEXT).nextNode();
-        const box = (n) => { const range = document.createRange(); range.setStart(text, n); range.setEnd(text, n + 1); return range.getBoundingClientRect(); };
+        // The first letter after a break can have a place at the end of the line above too.
+        const box = (n) => { const range = document.createRange(); range.setStart(text, n); range.setEnd(text, n + 1); return [...range.getClientRects()].at(-1); };
         const first = box(4);
         let n = 5; while (box(n).top < first.bottom) n++;
         if (Math.abs(box(n).left - first.left) > 1) return;
