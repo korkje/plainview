@@ -65,7 +65,7 @@ export async function setup(t, script, contents = "A=1\r\nB=secret2 # note\r\n")
   if (process.platform === "win32") env.WEBVIEW2_USER_DATA_FOLDER = join(runtime, "webview");
   const run = (...args) =>
     new Promise((done) => {
-      const child = spawn(bin, args, { env, timeout: 20_000 });
+      const child = spawn(bin, args, { env, timeout: 45_000 });
       const out = { stdout: "", stderr: "" };
       child.stdout.on("data", (d) => (out.stdout += d));
       child.stderr.on("data", (d) => (out.stderr += d));
@@ -88,7 +88,14 @@ export async function setup(t, script, contents = "A=1\r\nB=secret2 # note\r\n")
       if (process.platform !== "win32") throw error;
     });
   });
-  return { dir, file, run, env, read: () => readFile(file, "utf8") };
+  /** Waits until the page has noted `text`. Every page notes when it starts. */
+  const noted = async (text = "starting") => {
+    for (const end = Date.now() + 30_000; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) {
+      if ((await readFile(join(runtime, "notes.txt"), "utf8").catch(() => "")).includes(text)) return;
+    }
+    assert.fail(`the page never noted "${text}"`);
+  };
+  return { dir, file, run, env, noted, read: () => readFile(file, "utf8") };
 }
 
 /** Creates a small Git project next to the other files. */

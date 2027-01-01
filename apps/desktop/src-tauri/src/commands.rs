@@ -90,7 +90,8 @@ fn start(app: AppHandle, window: WebviewWindow, state: State<Plainview>) -> Opti
 /// The page now answers events. Returns whether the request was withdrawn before
 /// it could.
 #[tauri::command]
-fn ready(window: WebviewWindow, state: State<Plainview>) -> Result<bool> {
+fn ready(app: AppHandle, window: WebviewWindow, state: State<Plainview>) -> Result<bool> {
+    crate::prepare(&app);
     state.with(&window, |w| {
         w.ready = true;
         w.withdrawn

@@ -205,11 +205,16 @@ fn show(app: &AppHandle, window: Window, title: &str) -> Result<(), String> {
     let _ = (width, height);
     state.windows().insert(label.clone(), window);
     let _ = page.emit_to(&label, "begin", ());
-    let shown = page.show().and_then(|()| page.set_focus());
+    page.show().and_then(|()| page.set_focus()).map_err(|e| format!("Cannot show the window: {e}"))
+}
+
+/// Makes the next spare window. Call once a page has loaded: on Windows the first
+/// one can take long, and the app would be stuck until then.
+fn prepare(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         // Let the window that was asked for appear first.
-        std::thread::sleep(Duration::from_millis(400));
+        std::thread::sleep(Duration::from_millis(200));
         let state = app.state::<Plainview>();
         // Building needs the main thread, which may itself be waiting for this lock.
         if state.spare().is_some() {
@@ -221,7 +226,6 @@ fn show(app: &AppHandle, window: Window, title: &str) -> Result<(), String> {
             let _ = extra.destroy();
         }
     });
-    shown.map_err(|e| format!("Cannot show the window: {e}"))
 }
 
 /// Makes a hidden window. Its page loads, and then waits for something to show.
