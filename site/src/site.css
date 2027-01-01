@@ -38,6 +38,8 @@ body { margin: 0; background: inherit; }
 .prose :is(p, ul, ol) { max-width: 42em; }
 .prose li { margin: 4px 0; }
 .prose :not(pre) > code { padding: 1px 5px; border-radius: 4px; background: var(--gray-3); font: 0.88em var(--code-font-family); }
+/* Code fonts lack some of the key symbols, such as ⇧. The system's own font has them all. */
+.prose kbd { padding: 2px 6px; border-radius: 4px; background: var(--gray-3); font: 0.92em system-ui, sans-serif; letter-spacing: 0.04em; white-space: nowrap; }
 .prose pre { padding: 14px 16px; overflow-x: auto; border-radius: var(--radius-4); background: var(--gray-3) !important; font: 14px/1.6 var(--code-font-family); }
 .prose pre code { font: inherit; }
 .prose blockquote { margin: 20px 0; padding: 4px 16px; border-left: 3px solid var(--accent-8); background: var(--accent-2); }
