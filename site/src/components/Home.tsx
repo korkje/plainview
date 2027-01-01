@@ -39,7 +39,7 @@ export function Home() {
   return (
     <Page>
       <Container size="3" px="4">
-        <Section size="2" pb="6" className="rise">
+        <Section size="2" pb="6">
           <Heading size={{ initial: "8", sm: "9" }} mb="4">Just the code, please.</Heading>
           <Text as="p" size={{ initial: "4", sm: "5" }} color="gray" className="lead">
             Open a file, review a change or fix a value, in a small, fast code viewer that your agent can
