@@ -2,8 +2,8 @@
 # when started by hand. For a tag the installers end up in a draft release, which a
 # person looks at and publishes. Those for Windows are not signed.
 #
-# The app is built where no keys are. Only the job that signs can read them, after
-# an approval.
+# The app is built where no keys are. Only the job that signs can read them, and
+# only for main and version tags.
 name: Package
 on:
   workflow_dispatch:
