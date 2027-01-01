@@ -7,12 +7,14 @@
     "test": "vitest run --dir packages",
     "build": "cargo build --release && pnpm --filter desktop tauri build",
     "e2e:build": "cargo build && pnpm --filter desktop tauri build --debug --no-bundle --features e2e",
-    "e2e": "node --test e2e/*.test.mjs"
+    "e2e": "node --test e2e/*.test.mjs",
+    "speed": "CARGO_TARGET_DIR=$PWD/target/speed sh -c 'cargo build --release && pnpm --filter desktop tauri build --no-bundle --features e2e' && node e2e/speed.mjs"
   },
   "devDependencies": {
     "jsdom": "latest",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
-  }
+  },
+  "packageManager": "pnpm@12.4.1"
 }

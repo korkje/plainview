@@ -38,7 +38,9 @@ export async function setup(t, script, contents = "A=1\r\nB=secret2 # note\r\n")
   const page = join(dir, "page.js");
   const runtime = join(dir, "run");
   if (contents !== null) await writeFile(file, contents);
-  await writeFile(page, `(async () => { if (window.top !== window) return; ${helpers} await loaded(); ${script} })();`);
+  await writeFile(page, `(async () => { if (window.top !== window) return; ${helpers} await loaded();
+    setTimeout(() => { localStorage.setItem("stuck", document.body.innerText.slice(0, 600) + " top=" + $(".cm-scroller")?.scrollTop + " hidden=" + document.hidden); }, 7000);
+    ${script} })();`);
   const slot = takeSlot(t);
   const env = { ...process.env, PLAINVIEW_E2E_SLOT: String(slot), PLAINVIEW_RUNTIME_DIR: runtime, PLAINVIEW_E2E_SCRIPT: page };
   const run = (...args) =>

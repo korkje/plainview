@@ -61,7 +61,7 @@ fn finds_files_by_fuzzy_path() {
 fn search_skips_ignored_and_secret_files() {
     let (dir, folder) = project();
     let paths = |query| -> Vec<(String, u64)> {
-        let found = folder.search(query).unwrap().unwrap();
+        let found = folder.search(query, 1).unwrap().unwrap();
         found.matches.into_iter().map(|m| (m.path, m.line)).collect()
     };
     assert_eq!(paths("needle"), [("src/deep/other.ts".into(), 1), ("src/main.ts".into(), 2)]);
@@ -70,6 +70,14 @@ fn search_skips_ignored_and_secret_files() {
 
     fs::remove_file(dir.path().join(".gitignore")).unwrap();
     assert!(paths("needle").iter().all(|(path, _)| path != ".env"));
+}
+
+#[test]
+fn an_older_search_arriving_late_does_not_stop_a_newer_one() {
+    let (_dir, folder) = project();
+    assert!(folder.search("needle", 2).unwrap().is_some());
+    assert!(folder.search("", 1).unwrap().is_none());
+    assert!(folder.search("needle", 2).unwrap().is_some());
 }
 
 #[test]

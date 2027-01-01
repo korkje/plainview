@@ -78,12 +78,18 @@ struct Plainview {
     windows: Mutex<HashMap<String, Window>>,
     requests: Arc<Requests>,
     next: AtomicUsize,
+    /// A hidden window whose page has loaded, so that opening something is quick.
+    spare: Mutex<Option<String>>,
     quitting: AtomicBool,
 }
 
 impl Plainview {
     fn windows(&self) -> MutexGuard<'_, HashMap<String, Window>> {
         self.windows.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn spare(&self) -> MutexGuard<'_, Option<String>> {
+        self.spare.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn with<T>(&self, window: &WebviewWindow, work: impl FnOnce(&mut Window) -> T) -> Result<T, String> {
@@ -155,25 +161,55 @@ fn open(app: &AppHandle, open: Open, request: Option<String>) -> Result<(), Stri
 
 /// Opens an empty window that asks what to open, unless there is a window already.
 fn welcome(app: &AppHandle) {
-    if app.webview_windows().is_empty() {
+    if app.state::<Plainview>().windows().is_empty() {
         let _ = show(app, Window::default(), "Plainview");
     }
 }
 
 fn show(app: &AppHandle, window: Window, title: &str) -> Result<(), String> {
     let state = app.state::<Plainview>();
-    let label = format!("window-{}", state.next.fetch_add(1, Ordering::Relaxed));
     let (width, height) = if window.folder.is_some() { (1120.0, 760.0) } else { (820.0, 620.0) };
     if let Some(folder) = window.folder.clone() {
         std::thread::spawn(move || folder.index());
     }
-    // The page asks for its contents as soon as it loads, so this comes first.
-    state.windows().insert(label.clone(), window);
     #[cfg(target_os = "macos")]
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+    let spare = state.spare().take();
+    let (label, page) = match spare.and_then(|label| Some((label.clone(), app.get_webview_window(&label)?))) {
+        Some((label, page)) => (label, page),
+        None => build(app)?,
+    };
+    let _ = page.set_title(&plain(title));
+    #[cfg(not(feature = "e2e"))]
+    let _ = page.set_size(tauri::LogicalSize::new(width, height)).and_then(|()| page.center());
+    #[cfg(feature = "e2e")]
+    let _ = (width, height);
+    state.windows().insert(label.clone(), window);
+    let _ = page.emit_to(&label, "begin", ());
+    let shown = page.show().and_then(|()| page.set_focus());
+    let app = app.clone();
+    std::thread::spawn(move || {
+        // Let the window that was asked for appear first.
+        std::thread::sleep(Duration::from_millis(400));
+        let state = app.state::<Plainview>();
+        // Building needs the main thread, which may itself be waiting for this lock.
+        if state.spare().is_some() {
+            return;
+        }
+        let Ok((label, page)) = build(&app) else { return };
+        let extra = state.spare().replace(label);
+        if let Some(extra) = extra.and_then(|label| app.get_webview_window(&label)).filter(|e| e.label() != page.label()) {
+            let _ = extra.destroy();
+        }
+    });
+    shown.map_err(|e| format!("Cannot show the window: {e}"))
+}
+
+/// Makes a hidden window. Its page loads, and then waits for something to show.
+fn build(app: &AppHandle) -> Result<(String, WebviewWindow), String> {
+    let label = format!("window-{}", app.state::<Plainview>().next.fetch_add(1, Ordering::Relaxed));
     let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::default())
-        .title(plain(title))
-        .inner_size(width, height)
+        .visible(false)
         .min_inner_size(420.0, 260.0)
         .on_navigation(|url| url.scheme() == "tauri" || (cfg!(debug_assertions) && url.host_str() == Some("localhost")));
     #[cfg(feature = "e2e")]
@@ -188,16 +224,8 @@ fn show(app: &AppHandle, window: Window, title: &str) -> Result<(), String> {
         }
         _ => builder,
     };
-    match builder.build() {
-        Ok(window) => {
-            let _ = window.set_focus();
-            Ok(())
-        }
-        Err(e) => {
-            state.windows().remove(&label);
-            Err(format!("Cannot open a window: {e}"))
-        }
-    }
+    let window = builder.build().map_err(|e| format!("Cannot open a window: {e}"))?;
+    Ok((label, window))
 }
 
 /// Opens paths chosen in the app or the system, showing what went wrong if needed.
@@ -244,12 +272,12 @@ impl server::App for Windows {
 
 fn quit(app: &AppHandle) {
     let state = app.state::<Plainview>();
-    let windows = app.webview_windows();
-    if windows.is_empty() {
+    let labels: Vec<String> = state.windows().keys().cloned().collect();
+    if labels.is_empty() {
         return app.exit(0);
     }
     state.quitting.store(true, Ordering::Relaxed);
-    for window in windows.values() {
+    for window in labels.iter().filter_map(|label| app.get_webview_window(label)) {
         let _ = window.close();
     }
 }

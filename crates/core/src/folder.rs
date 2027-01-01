@@ -25,8 +25,8 @@ const MAX_LINE: usize = 300;
 pub struct Folder {
     root: PathBuf,
     files: RwLock<Arc<Vec<String>>>,
-    /// Increased by every search, so that older ones stop.
-    searches: AtomicU64,
+    /// The number of the newest search, so that older ones stop.
+    newest_search: AtomicU64,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -67,7 +67,7 @@ pub enum ChangeKind {
 impl Folder {
     pub fn open(path: &Path) -> Result<Self, String> {
         let root = path.canonicalize().map_err(|e| format!("Cannot open the folder: {e}"))?;
-        Ok(Self { root, files: RwLock::default(), searches: AtomicU64::new(0) })
+        Ok(Self { root, files: RwLock::default(), newest_search: AtomicU64::new(0) })
     }
 
     pub fn root(&self) -> &Path {
@@ -167,11 +167,15 @@ impl Folder {
     }
 
     /// Searches for literal text, ignoring case unless the query has capitals.
-    /// Returns `None` if a newer search started. Skips `.env` files, because the
+    /// Returns `None` if a search with a higher `number` has started, in whatever
+    /// order they arrive. Skips `.env` files, because the
     /// results would show their values.
-    pub fn search(&self, query: &str) -> Result<Option<Matches>, String> {
-        let current = self.searches.fetch_add(1, Ordering::Relaxed) + 1;
-        let outdated = || self.searches.load(Ordering::Relaxed) != current;
+    pub fn search(&self, query: &str, number: u64) -> Result<Option<Matches>, String> {
+        self.newest_search.fetch_max(number, Ordering::Relaxed);
+        let outdated = || self.newest_search.load(Ordering::Relaxed) != number;
+        if outdated() {
+            return Ok(None);
+        }
         if query.is_empty() {
             return Ok(Some(Matches { matches: Vec::new(), more: false }));
         }

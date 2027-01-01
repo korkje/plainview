@@ -34,10 +34,13 @@ An "Open in..." command hands the file to a real editor when one is needed.
 - Fuzzy file finder, find in file, search in folder.
 - Live reload when a file changes on disk, keeping the scroll position.
 - Copy selection, or copy a `path:line` reference.
-- Markdown and image previews. Markdown previews do not run scripts or load remote content.
+- Text size, line wrapping and sidebar width are remembered. There are no other settings.
+- Markdown and image previews. `e` goes straight from a preview to editing. Markdown previews do not run scripts or load remote content.
 - Light and dark themes that follow the system.
 - Ignored files are shown dimmed. Ignored folders, such as `node_modules`, start collapsed and are left out of search by default.
-- Binary files show their type and size. Very large files open as plain text, with a notice.
+- Large files open without highlighting. Files over 50 MB and binary files other than images are refused with a clear message.
+- A list of files changed since the last commit, and a toggle that shows the changes inside a file.
+- Search in folder leaves out `.env` files, because its results would show their values.
 
 ### Editing
 
@@ -124,10 +127,9 @@ Exit code 1 means an error, and 2 means incorrect usage.
 
 ## Version 2
 
-Before building the diff review, try Glimpse and Diffity, which already offer diff review for agents. Only build it if they fall short.
+Before building review comments, try Diffity, difit and revdiff, which already offer diff review for agents. Only build them if those fall short.
 
-- Diff view: working tree against the last commit, a branch, or a supplied patch.
-- Git markers in the tree and a changed-files filter.
+- Changes compared with a branch or a supplied patch, not only the last commit.
 - `plainview diff --wait`: the user comments on lines, and the agent receives the comments as JSON.
 - Symbol outline.
 

@@ -65,9 +65,11 @@ fn session<T>(
     state.with(window, |w| w.file.session().map(work))?.ok_or_else(|| "No text file is open".into())
 }
 
+/// Returns `None` while the window is a spare one.
 #[tauri::command]
-fn start(app: AppHandle, window: WebviewWindow, state: State<Plainview>) -> Result<Start> {
-    state.with(&window, |w| {
+fn start(app: AppHandle, window: WebviewWindow, state: State<Plainview>) -> Option<Start> {
+    let mut windows = state.windows();
+    windows.get_mut(window.label()).map(|w| {
         w.ready = true;
         if let (Some(folder), None) = (&w.folder, &w.watcher) {
             w.watcher = watch::Watcher::start(app, window.label().into(), folder.clone());
@@ -154,8 +156,8 @@ fn find(window: WebviewWindow, state: State<Plainview>, query: String) -> Result
 }
 
 #[tauri::command(async)]
-fn search(window: WebviewWindow, state: State<Plainview>, query: String) -> Result<Option<Matches>> {
-    folder(&window, &state)?.search(&query)
+fn search(window: WebviewWindow, state: State<Plainview>, query: String, number: u64) -> Result<Option<Matches>> {
+    folder(&window, &state)?.search(&query, number)
 }
 
 #[tauri::command(async)]

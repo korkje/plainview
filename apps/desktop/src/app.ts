@@ -34,15 +34,27 @@ export interface Start {
 
 export type SaveResult = { kind: "saved"; version: string } | { kind: "conflict"; disk: Document };
 
-export const start = () => invoke<Start>("start");
+const tryStart = () => invoke<Start | null>("start");
+
+/** Waits until there is something to show, because windows are made ahead of time. */
+export async function start(): Promise<Start> {
+  const begun = new Promise<void>((resolve) => void on("begin", () => resolve()).then(async () => {
+    if (await tryStart()) resolve();
+  }));
+  const ready = await tryStart();
+  if (ready) return ready;
+  await begun;
+  return (await tryStart())!;
+}
 /** Opens a file in the folder. All other paths below are also relative to it. */
 export const openFile = (path: string) => invoke<FileView>("open_file", { path });
 export const image = () => invoke<ArrayBuffer>("image");
 export const list = (path: string) => invoke<Entry[]>("list", { path });
 export const index = () => invoke<void>("index");
 export const find = (query: string) => invoke<string[]>("find", { query });
-/** Null if a newer search has started. */
-export const search = (query: string) => invoke<{ matches: Match[]; more: boolean } | null>("search", { query });
+/** Gives null if a newer search has started. */
+let searches = 0;
+export const search = (query: string) => invoke<{ matches: Match[]; more: boolean } | null>("search", { query, number: ++searches });
 /** Null outside a Git repository. */
 export const changes = () => invoke<Change[] | null>("changes");
 export const committed = (path: string) => invoke<string | null>("committed", { path });
@@ -56,6 +68,7 @@ export const finish = (cancelled: boolean) => invoke<void>("finish", { cancelled
 export const keepOpen = () => invoke<void>("keep_open");
 
 interface Events {
+  begin: null;
   disk: Document;
   /** Something changed that may matter to Git. */
   changed: null;
