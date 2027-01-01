@@ -17,6 +17,7 @@ use nucleo_matcher::{Config, Matcher, Utf32Str};
 use serde::Serialize;
 
 use crate::env::is_env_file;
+use crate::platform;
 
 const MAX_FOUND: usize = 100;
 const MAX_MATCHES: usize = 1000;
@@ -66,7 +67,7 @@ pub enum ChangeKind {
 
 impl Folder {
     pub fn open(path: &Path) -> Result<Self, String> {
-        let root = path.canonicalize().map_err(|e| format!("Cannot open the folder: {e}"))?;
+        let root = platform::canonical(path).map_err(|e| format!("Cannot open the folder: {e}"))?;
         Ok(Self { root, files: RwLock::default(), newest_search: AtomicU64::new(0) })
     }
 
@@ -78,14 +79,16 @@ impl Folder {
     pub fn resolve(&self, path: &str) -> Result<PathBuf, String> {
         let path = Path::new(path);
         if path.components().all(|c| matches!(c, Component::Normal(_))) {
-            Ok(self.root.join(path))
+            // Rebuilt, so that the separators are the system's.
+            Ok(self.root.join(path.components().collect::<PathBuf>()))
         } else {
             Err("That path is outside the folder".into())
         }
     }
 
     fn relative(&self, path: &Path) -> Option<String> {
-        path.strip_prefix(&self.root).ok()?.to_str().map(Into::into)
+        let path = path.strip_prefix(&self.root).ok()?;
+        path.to_str().is_some().then(|| platform::slashed(path))
     }
 
     fn walk(&self, from: &Path) -> WalkBuilder {
@@ -231,7 +234,9 @@ impl Folder {
     fn git(&self, args: &[&str]) -> Option<Vec<u8>> {
         // A project's own settings must not be able to start programs here,
         // and looking must not take locks that get in the way of an agent.
-        let output = Command::new("git")
+        let mut git = Command::new("git");
+        platform::quiet(&mut git);
+        let output = git
             .args(["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false"])
             .args(args)
             .current_dir(&self.root)

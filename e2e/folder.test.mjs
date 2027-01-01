@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { project, setup } from "./app.mjs";
+import { MOD, project, setup } from "./app.mjs";
 
 // A scenario that works ends with Done (10 or 0). One that does not times out,
 // because the page waits for something that never comes.
@@ -12,7 +12,7 @@ const helpers = `
   const showing = (text) => until(() => $("main").textContent.includes(text));
   const at = (path) => until(() => $("#path").textContent === path);
   const query = async (text) => { const input = await until(() => $(".pv-palette input")); input.value = text; input.dispatchEvent(new Event("input")); };
-  const press = (key, more) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key, metaKey: true, bubbles: true, cancelable: true, ...more }));
+  const press = (key, more) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key, ${MOD}: true, bubbles: true, cancelable: true, ...more }));
   const done = () => $("#done").click();
 `;
 

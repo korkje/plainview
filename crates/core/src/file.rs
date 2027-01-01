@@ -1,10 +1,11 @@
 //! Reading and atomically replacing files.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};
-use std::os::unix::fs::{MetadataExt, fchown};
 use std::path::Path;
 use std::time::SystemTime;
+
+use crate::platform;
 
 pub const MAX_SIZE: u64 = 50 * 1024 * 1024;
 
@@ -32,7 +33,7 @@ pub type Stamp = Option<(SystemTime, u64, u64)>;
 
 pub fn stamp(path: &Path) -> Stamp {
     let meta = fs::metadata(path).ok()?;
-    Some((meta.modified().ok()?, meta.len(), meta.ino()))
+    Some((meta.modified().ok()?, meta.len(), platform::file_id(&meta)))
 }
 
 /// Replaces the file in one step, so a failure leaves the original intact.
@@ -44,48 +45,25 @@ pub fn replace(path: &Path, bytes: &[u8], unchanged: impl Fn() -> bool) -> io::R
     let original = match OpenOptions::new().read(true).write(true).open(path) {
         Ok(file) => Some(file),
         Err(e) if e.kind() == ErrorKind::NotFound => None,
-        Err(e) => return Err(e),
+        Err(e) => return Err(platform::explain(e)),
     };
     // Readable only by the user until the original permissions are applied.
     let mut temp = tempfile::Builder::new().prefix(".plainview-").suffix(".tmp").tempfile_in(folder)?;
+    platform::protect(&temp)?;
     temp.write_all(bytes)?;
     if let Some(original) = &original {
-        copy_metadata(original, temp.as_file())?;
+        platform::copy_metadata(original, &temp)?;
     }
     temp.as_file().sync_all()?;
     if !unchanged() {
         return Ok(false);
     }
     if original.is_some() {
-        temp.persist(path)?;
+        // Closed first, because Windows will not swap a file that is open.
+        drop(original);
+        platform::swap(temp.into_temp_path(), path)?;
     } else if let Err(e) = temp.persist_noclobber(path) {
         return if e.error.kind() == ErrorKind::AlreadyExists { Ok(false) } else { Err(e.error) };
     }
     Ok(true)
-}
-
-fn copy_metadata(from: &File, to: &File) -> io::Result<()> {
-    let (old, new) = (from.metadata()?, to.metadata()?);
-    if (old.uid(), old.gid()) != (new.uid(), new.gid()) {
-        fchown(to, Some(old.uid()), Some(old.gid())).map_err(|_| {
-            io::Error::other("Saving would change who owns this file, so it was not saved")
-        })?;
-    }
-    #[cfg(target_os = "macos")]
-    {
-        use std::os::fd::AsRawFd;
-        // Safety: both descriptors are open for the duration of the call.
-        let status = unsafe {
-            libc::fcopyfile(
-                from.as_raw_fd(),
-                to.as_raw_fd(),
-                std::ptr::null_mut(),
-                libc::COPYFILE_ACL | libc::COPYFILE_XATTR,
-            )
-        };
-        if status != 0 {
-            return Err(io::Error::last_os_error());
-        }
-    }
-    to.set_permissions(old.permissions())
 }

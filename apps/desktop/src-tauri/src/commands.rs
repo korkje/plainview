@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use plainview_core::folder::{Change, Entry, Folder, Matches};
+use plainview_core::platform;
 use plainview_core::session::{Document, SaveResult};
 use serde::Serialize;
 use tauri::ipc::{Invoke, Response};
@@ -41,7 +42,7 @@ struct FileView {
 }
 
 fn shown(path: &std::path::Path) -> String {
-    plain(&path.to_string_lossy()).replace('\n', " ")
+    plain(&platform::slashed(path)).replace('\n', " ")
 }
 
 impl File {
@@ -130,11 +131,15 @@ fn set_unsaved(window: WebviewWindow, state: State<Plainview>, unsaved: bool) ->
     state.with(&window, |w| w.unsaved = unsaved)
 }
 
-/// Lets a test quit as the Dock does.
+/// Lets a test quit, on macOS as the Dock does.
 #[tauri::command]
-fn terminate() {
+fn terminate(app: AppHandle) {
     #[cfg(all(feature = "e2e", target_os = "macos"))]
     crate::macos::terminate();
+    // Elsewhere there is only the app's own way to quit.
+    #[cfg(all(feature = "e2e", not(target_os = "macos")))]
+    crate::quit(&app);
+    let _ = app;
 }
 
 /// Lets a test press a key with ⌘ held, as the system reports it.
@@ -170,7 +175,7 @@ fn choose(app: AppHandle, folder: bool) {
 #[tauri::command(async)]
 fn list(window: WebviewWindow, state: State<Plainview>, path: String) -> Result<Vec<Entry>> {
     let folder = folder(&window, &state)?;
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     state.with(&window, |w| {
         if let (Some(watcher), Ok(path)) = (&mut w.watcher, folder.resolve(&path)) {
             watcher.add(&path);
@@ -212,7 +217,6 @@ pub fn open_link(url: String) -> Result<()> {
     if !matches!(url.scheme(), "http" | "https") {
         return Err("Only web links can be opened".into());
     }
-    let program = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    let status = std::process::Command::new(program).arg(url.as_str()).status().map_err(|e| e.to_string())?;
+    let status = platform::browser().arg(url.as_str()).status().map_err(|e| e.to_string())?;
     if status.success() { Ok(()) } else { Err("The link could not be opened".into()) }
 }

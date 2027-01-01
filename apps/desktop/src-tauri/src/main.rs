@@ -1,5 +1,8 @@
 //! The desktop app: one process, one window per open file or folder.
 
+// Keeps Windows from opening a console beside the app.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod commands;
 mod menu;
 #[cfg(target_os = "macos")]
@@ -13,10 +16,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use plainview_core::folder::Folder;
-use plainview_core::protocol::Open;
+use plainview_core::protocol::{self, Command, Open};
 use plainview_core::requests::{Requests, Status};
-use plainview_core::server;
 use plainview_core::session::Session;
+use plainview_core::{platform, server};
 use serde::Serialize;
 use tauri::{
     AppHandle, DragDropEvent, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
@@ -51,7 +54,7 @@ enum File {
 impl File {
     fn open(path: &Path) -> Result<Self, String> {
         if is_image(path) && path.is_file() {
-            return Ok(File::Image(path.canonicalize().map_err(|e| e.to_string())?));
+            return Ok(File::Image(platform::canonical(path).map_err(|e| e.to_string())?));
         }
         Session::open(path).map(|session| File::Text(Box::new(session)))
     }
@@ -216,7 +219,12 @@ fn build(app: &AppHandle) -> Result<(String, WebviewWindow), String> {
     let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::default())
         .visible(false)
         .min_inner_size(420.0, 260.0)
-        .on_navigation(|url| url.scheme() == "tauri" || (cfg!(debug_assertions) && url.host_str() == Some("localhost")));
+        .on_navigation(|url| {
+            // Windows has no custom schemes, so the page is at tauri.localhost there.
+            url.scheme() == "tauri"
+                || url.host_str() == Some("tauri.localhost")
+                || (cfg!(debug_assertions) && url.host_str() == Some("localhost"))
+        });
     // The page draws the title bar, behind the system's own buttons.
     #[cfg(target_os = "macos")]
     let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
@@ -268,6 +276,19 @@ impl server::App for Windows {
         open(&self.0, request, id)
     }
 
+    fn launched(&self, paths: Vec<PathBuf>) {
+        if !paths.is_empty() {
+            return open_all(&self.0, paths);
+        }
+        let window = self.0.state::<Plainview>().windows().keys().next().cloned();
+        match window.and_then(|label| self.0.get_webview_window(&label)) {
+            Some(window) => {
+                let _ = window.unminimize().and_then(|()| window.set_focus());
+            }
+            None => welcome(&self.0),
+        }
+    }
+
     fn withdrawn(&self, id: &str) {
         let state = self.0.state::<Plainview>();
         let mut windows = state.windows();
@@ -313,17 +334,41 @@ fn window_closed(app: &AppHandle, label: &str) {
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 }
 
+/// The files this launch was asked to open. macOS sends them as events instead.
+fn arguments() -> Vec<PathBuf> {
+    if cfg!(target_os = "macos") {
+        return Vec::new();
+    }
+    let paths = std::env::args_os().skip(1).filter(|arg| arg != "--background");
+    paths.filter_map(|path| std::path::absolute(path).ok()).collect()
+}
+
 fn main() {
+    // The command passes this when it starts the app, and then says what to open.
+    let background = std::env::args_os().any(|arg| arg == "--background");
+    let paths = arguments();
     let server = match server::bind() {
         Ok(Some(server)) => server,
-        Ok(None) => return,
+        Ok(None) => {
+            // macOS hands a second launch to the running app by itself.
+            if !background && !cfg!(target_os = "macos") {
+                let launch = Command::Launch { paths };
+                if let Ok(stream) = protocol::connect() {
+                    let _ = protocol::send(stream, &launch);
+                }
+            }
+            return;
+        }
         Err(e) => {
             eprintln!("plainview-app: cannot start: {e}");
             std::process::exit(1);
         }
     };
-    // The command passes this when it starts the app, and then says what to open.
-    let background = std::env::args().any(|arg| arg == "--background");
+    // Lets the tests stop the app that they started.
+    #[cfg(feature = "e2e")]
+    if let Ok(folder) = protocol::runtime_dir() {
+        let _ = std::fs::write(folder.join("app.pid"), std::process::id().to_string());
+    }
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Plainview::default())
@@ -358,7 +403,9 @@ fn main() {
             std::thread::spawn(move || watch::open_files(handle));
             #[cfg(target_os = "macos")]
             macos::protect(app.handle());
-            if !background {
+            if !paths.is_empty() {
+                open_all(app.handle(), paths);
+            } else if !background {
                 // Files opened from the system arrive just after the app starts.
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {

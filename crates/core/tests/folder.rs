@@ -46,6 +46,19 @@ fn paths_cannot_leave_the_folder() {
         assert!(folder.resolve(path).is_err(), "{path}");
         assert!(folder.list(path).is_err(), "{path}");
     }
+    #[cfg(windows)]
+    for path in [r"..\x", r"C:\Windows", "C:x", r"\x", r"\\server\share"] {
+        assert!(folder.resolve(path).is_err(), "{path}");
+    }
+}
+
+#[test]
+fn paths_use_slashes_and_no_system_prefix() {
+    let (_dir, folder) = project();
+    assert_eq!(folder.list("src/deep").unwrap()[0].name, "other.ts");
+    folder.index();
+    assert_eq!(folder.find("other"), ["src/deep/other.ts"]);
+    assert!(!folder.root().to_str().unwrap().starts_with(r"\\?\"));
 }
 
 #[test]

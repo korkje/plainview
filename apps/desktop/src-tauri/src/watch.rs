@@ -8,6 +8,7 @@ use std::time::Duration;
 use ignore::gitignore::Gitignore;
 use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 use plainview_core::folder::Folder;
+use plainview_core::platform;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -28,7 +29,7 @@ pub fn open_files(app: AppHandle) {
 
 /// Watches a folder for as long as it exists.
 pub struct Watcher {
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    #[cfg_attr(any(target_os = "macos", windows), allow(dead_code))]
     inner: RecommendedWatcher,
 }
 
@@ -45,9 +46,10 @@ impl Watcher {
             let _ = sender.send(event);
         })
         .ok()?;
-        // macOS watches a whole tree at once. Elsewhere that costs a watch per
+        // macOS and Windows watch a whole tree at once. Linux needs a watch per
         // folder, `node_modules` included, so only folders in view are added.
-        let mode = if cfg!(target_os = "macos") { RecursiveMode::Recursive } else { RecursiveMode::NonRecursive };
+        let recursive = cfg!(any(target_os = "macos", windows));
+        let mode = if recursive { RecursiveMode::Recursive } else { RecursiveMode::NonRecursive };
         inner.watch(folder.root(), mode).ok()?;
         std::thread::spawn(move || {
             let (ignored, _) = Gitignore::new(folder.root().join(".gitignore"));
@@ -61,9 +63,8 @@ impl Watcher {
                         if !event.kind.is_access()
                             && let Some(parent) = path.parent().and_then(|p| p.strip_prefix(folder.root()).ok())
                             && !parent.starts_with(".git")
-                            && let Some(parent) = parent.to_str()
                         {
-                            changed.folders.insert(parent.into());
+                            changed.folders.insert(platform::slashed(parent));
                         }
                     }
                 }
@@ -76,7 +77,7 @@ impl Watcher {
         Some(Self { inner })
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     pub fn add(&mut self, folder: &Path) {
         let _ = self.inner.watch(folder, RecursiveMode::NonRecursive);
     }

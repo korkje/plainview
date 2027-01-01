@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::{env, file, text};
+use crate::{env, file, platform, text};
 
 type Bytes = Option<Vec<u8>>;
 
@@ -43,12 +43,12 @@ pub enum SaveResult {
 impl Session {
     pub fn open(path: &Path) -> Result<Self, String> {
         let name = path.file_name().ok_or("That is not a file")?;
-        let resolved = match path.canonicalize() {
+        let resolved = match platform::canonical(path) {
             Ok(path) => path,
             Err(_) if path.is_symlink() => return Err("The link points to a missing file".into()),
             Err(_) if env::is_env_file(path) => path
                 .parent()
-                .and_then(|folder| folder.canonicalize().ok())
+                .and_then(|folder| platform::canonical(folder).ok())
                 .ok_or("The folder does not exist")?
                 .join(name),
             Err(e) => return Err(format!("Cannot open the file: {e}")),

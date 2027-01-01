@@ -10,9 +10,23 @@ description = "File, .env and request handling for the Plainview app"
 grep-regex = "0.1"
 grep-searcher = "0.1"
 ignore = "0.4"
-libc.workspace = true
 nucleo-matcher = "0.3"
 serde.workspace = true
 serde_json.workspace = true
 similar = "2"
 tempfile.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+uds_windows = "1"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
