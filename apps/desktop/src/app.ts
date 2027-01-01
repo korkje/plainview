@@ -88,6 +88,9 @@ export const isMaximized = () => getCurrentWebviewWindow().isMaximized();
 export const startDragging = () => getCurrentWebviewWindow().startDragging();
 export const minimize = () => getCurrentWebviewWindow().minimize();
 export const toggleMaximize = () => getCurrentWebviewWindow().toggleMaximize();
+/** Tells Windows where the page draws this button, in pixels of the screen, or that it does not. */
+export const maximizeButton = (place: [x: number, y: number, width: number, height: number] | null) =>
+  invoke<void>("maximize_button", { place });
 export const keepOpen = () => invoke<void>("keep_open");
 
 interface Events {
@@ -100,6 +103,8 @@ interface Events {
   /** Chosen in the menu bar. */
   command: string;
   withdrawn: null;
+  /** How the maximize button looks on Windows, which keeps the mouse from the page there. */
+  maximize: "" | "hovered" | "pressed";
   goto: { line: number | null; focus: string | null };
 }
 

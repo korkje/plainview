@@ -9,6 +9,8 @@ mod menu;
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(windows)]
+mod maximize;
 mod terminal;
 mod watch;
 #[cfg(windows)]

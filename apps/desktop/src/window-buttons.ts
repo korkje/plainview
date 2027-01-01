@@ -34,6 +34,22 @@ function dragByMoving() {
   window.addEventListener("mouseup", () => (from = null));
 }
 
+/** Windows 11 shows its window layouts over a maximize button, if it knows where that is. */
+function letWindowsKnow() {
+  const button = document.querySelector<HTMLElement>(".window-buttons .maximize")!;
+  const tell = () => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    const place = [x, y, width, height].map((n) => Math.round(n * devicePixelRatio)) as [number, number, number, number];
+    // Without it, the button still works as the page's own.
+    app.maximizeButton(width ? place : null).catch((error) => console.warn(error));
+  };
+  // The button keeps its size when the window changes, so watch the whole page too.
+  const observer = new ResizeObserver(tell);
+  observer.observe(button);
+  observer.observe(document.documentElement);
+  void app.on("maximize", (look) => (button.dataset.look = look));
+}
+
 /**
  * Draws the buttons for the window itself, where the system leaves them to the page.
  * `layout` names those on the left, then a colon, then those on the right. Gives
@@ -73,7 +89,8 @@ export function drawButtons(layout: string, close: () => void): number {
     const button = document.querySelector<HTMLElement>(".window-buttons .maximize");
     if (button) label(button, is ? "Restore" : "Maximize");
   });
-  if (!isWindows) dragByMoving();
+  if (isWindows) letWindowsKnow();
+  else dragByMoving();
   window.addEventListener("resize", check);
   check();
   return left.length && left.length * 30 + 7;
