@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -91,6 +91,15 @@ test("requests", options, async (t) => {
       assert.equal((await run(file, "--detach")).code, 0);
       await promisify(execFile)(app, [other], { env, timeout: 10_000 });
       while (!(await readFile(other, "utf8")).includes("opened")) await new Promise((r) => setTimeout(r, 100));
+    }),
+    t.test("starting the app without a file asks what to open", async (t) => {
+      const { dir, env } = await setup(t, `
+        await until(() => [...document.querySelectorAll("main button")].map((b) => b.textContent).join() === "Open Folder…,Open File…");`);
+      const child = spawn(app, [], { env, stdio: "ignore" });
+      t.after(() => child.kill());
+      const notes = () => readFile(join(dir, "run", "notes.txt"), "utf8").catch(() => "");
+      for (let i = 0; i < 150 && !(await notes()).includes("finished"); i++) await new Promise((r) => setTimeout(r, 100));
+      assert.match(await notes(), /finished/);
     }),
     t.test("cancelling", async (t) => {
       const { file, run } = await setup(t, `$("#cancel").click();`);

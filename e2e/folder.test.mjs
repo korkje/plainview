@@ -10,7 +10,7 @@ const helpers = `
   const row = (name) => until(() => [...document.querySelectorAll(".pv-row")].find((r) => r.querySelector(".name").textContent === name));
   const result = (text) => until(() => [...document.querySelectorAll("[role=option]")].find((r) => r.textContent.includes(text)));
   const showing = (text) => until(() => $("main").textContent.includes(text));
-  const at = (path) => until(() => $("#path").textContent === path);
+  const at = (path) => until(() => $("#path").textContent.replaceAll("\\\\", "/") === path);
   const query = async (text) => { const input = await until(() => $(".pv-palette input")); input.value = text; input.dispatchEvent(new Event("input")); };
   const press = (key, more) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key, ${MOD}: true, bubbles: true, cancelable: true, ...more }));
   const done = () => $("#done").click();
