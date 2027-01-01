@@ -26,12 +26,19 @@ pub struct Server {
 
 static STOPPED: AtomicBool = AtomicBool::new(false);
 
-/// Call when the app is about to end. A command that comes after this starts the
-/// app again, rather than reach one that cannot do what it asks.
+/// Call when the app is about to end. From then on it only tells how requests
+/// ended. A command that wants to open something starts the app again.
 pub fn stop() {
-    if !STOPPED.swap(true, Ordering::SeqCst) {
-        let _ = socket_path().and_then(fs::remove_file);
-    }
+    STOPPED.store(true, Ordering::SeqCst);
+}
+
+/// Whether an app is running that can still open things.
+fn answers() -> bool {
+    protocol::connect().is_ok_and(|stream| {
+        // One that is still starting does not answer yet.
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
+        protocol::send(stream, &Command::Ping).is_ok()
+    })
 }
 
 /// Returns `None` if another app process is already running. Waits for one that is
@@ -46,7 +53,7 @@ pub fn bind() -> io::Result<Option<Server>> {
         match lock.try_lock() {
             Ok(()) => break,
             // It answers, or it is still starting or already stopping.
-            Err(fs::TryLockError::WouldBlock) if protocol::connect().is_ok() || Instant::now() > deadline => {
+            Err(fs::TryLockError::WouldBlock) if answers() || Instant::now() > deadline => {
                 return Ok(None);
             }
             Err(fs::TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(20)),
@@ -82,7 +89,7 @@ fn handle(mut stream: Stream, app: &dyn App, requests: &Requests) -> io::Result<
     BufReader::new(&stream).take(64 * 1024).read_line(&mut line)?;
     let reply = match serde_json::from_str(&line) {
         // Without a reply, the command knows that it should start the app again.
-        Ok(Command::Open(_) | Command::Launch { .. }) if STOPPED.load(Ordering::SeqCst) => return Ok(()),
+        Ok(Command::Open(_) | Command::Launch { .. } | Command::Ping) if STOPPED.load(Ordering::SeqCst) => return Ok(()),
         Ok(command) => run(command, app, requests),
         Err(_) => Reply::Error { message: "The app did not understand the command".into() },
     };
@@ -97,6 +104,7 @@ fn run(command: Command, app: &dyn App, requests: &Requests) -> Reply {
         None => Reply::Error { message: format!("There is no request {id}") },
     };
     match command {
+        Command::Ping => Reply::Opened,
         Command::Launch { paths } => {
             app.launched(paths);
             Reply::Opened

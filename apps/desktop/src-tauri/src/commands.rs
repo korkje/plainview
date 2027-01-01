@@ -19,7 +19,7 @@ pub fn all() -> impl Fn(Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         start, ready, open_file, image, save, accept, finish, keep_open, choose, list, index, find, search, changes,
         committed, open_link,
-        set_unsaved, crate::menu::set_menu, crate::menu::show_menu, terminate, press, may_log_out, window_buttons
+        set_unsaved, crate::menu::set_menu, crate::menu::show_menu, terminate, press, may_log_out, note, window_buttons
     ]
 }
 
@@ -162,6 +162,18 @@ fn press(window: WebviewWindow, key: String) {
     #[cfg(all(feature = "e2e", target_os = "macos"))]
     crate::macos::press(&window, &key);
     let _ = (window, key);
+}
+
+/// Lets a test tell what it is doing, in case it hangs.
+#[tauri::command(async)]
+fn note(text: String) {
+    #[cfg(feature = "e2e")]
+    if let Ok(folder) = plainview_core::protocol::runtime_dir() {
+        use std::io::Write;
+        let file = std::fs::OpenOptions::new().create(true).append(true).open(folder.join("notes.txt"));
+        let _ = file.and_then(|mut file| writeln!(file, "{text}"));
+    }
+    let _ = text;
 }
 
 /// Lets a test ask what Windows does before logging off.

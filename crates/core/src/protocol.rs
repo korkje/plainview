@@ -14,6 +14,8 @@ pub enum Command {
     Open(Open),
     /// The app was started again, from the system, with these files or none.
     Launch { paths: Vec<PathBuf> },
+    /// Answered by an app that can still open things.
+    Ping,
     Status { id: String },
     Wait { id: String, timeout: Option<u64> },
     Cancel { id: String },

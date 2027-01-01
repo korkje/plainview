@@ -93,12 +93,17 @@ fn open(args: Args) -> Result<u8, String> {
         request: is_request,
     };
     let open = Command::Open(open);
-    let reply = match send(connect_or_start()?, &open) {
-        // It was quitting, so start it again.
-        Err(message) if message == LOST => send(connect_or_start()?, &open),
-        reply => reply,
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let reply = loop {
+        match send(connect_or_start()?, &open) {
+            // It is quitting, so wait for it to end and start it again.
+            Err(message) if message == LOST && Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            reply => break reply?,
+        }
     };
-    match reply? {
+    match reply {
         Reply::Opened => Ok(0),
         Reply::Request { result } if args.wait => {
             eprintln!("plainview: waiting for request {}", result.id);

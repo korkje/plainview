@@ -450,8 +450,7 @@ fn main() {
             for window in state.windows().values_mut() {
                 state.conclude(window, false);
             }
-            // Give waiting commands a moment to receive their results.
-            std::thread::sleep(Duration::from_millis(200));
+            state.requests.farewell();
         }
         _ => {}
     });
