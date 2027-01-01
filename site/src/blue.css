@@ -1,0 +1,32 @@
+/* Radix's indigo, turned to the blue of the app: 9 to 11 are its own colours from
+   apps/desktop/src/style.css, and the rest have the same hue. */
+html.light {
+  --indigo-1: #fdfdfe; --indigo-a1: #00007f02;
+  --indigo-2: #f7f9fe; --indigo-a2: #0040df08;
+  --indigo-3: #ecf2fc; --indigo-a3: #0051d713;
+  --indigo-4: #e0eafc; --indigo-a4: #0858e720;
+  --indigo-5: #d0dffa; --indigo-a5: #0051e42f;
+  --indigo-6: #bed2f9; --indigo-a6: #004ee741;
+  --indigo-7: #a7c0f1; --indigo-a7: #0048d658;
+  --indigo-8: #87a8e5; --indigo-a8: #0046c878;
+  --indigo-9: #2463c4; --indigo-a9: #014abbdc;
+  --indigo-10: #1d55ac; --indigo-a10: #003fa1e2;
+  --indigo-11: #1f5cb8; --indigo-a11: #0045aee0;
+  --indigo-12: #1a3056; --indigo-a12: #001843e5;
+  --indigo-surface: #f7f9fecc;
+}
+html.dark {
+  --indigo-1: #10141e; --indigo-a1: #0044ce0f;
+  --indigo-2: #131825; --indigo-a2: #2a6af914;
+  --indigo-3: #152645; --indigo-a3: #2472fb37;
+  --indigo-4: #18315c; --indigo-a4: #2878ff4f;
+  --indigo-5: #1f3c6d; --indigo-a5: #3581fd62;
+  --indigo-6: #2a477d; --indigo-a6: #4889fe73;
+  --indigo-7: #33538f; --indigo-a7: #528fff86;
+  --indigo-8: #3b62a8; --indigo-a8: #5491ffa1;
+  --indigo-9: #2f6bd0; --indigo-a9: #3681fecd;
+  --indigo-10: #3d78db; --indigo-a10: #458afed9;
+  --indigo-11: #86b4f7; --indigo-a11: #8ab9fef7;
+  --indigo-12: #d4e2fb; --indigo-a12: #d7e5fffb;
+  --indigo-surface: #131825cc;
+}
