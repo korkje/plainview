@@ -48,7 +48,7 @@ export function Home() {
             <Button size="3" asChild><a href="/docs/getting-started/">Get started</a></Button>
             <Button size="3" variant="outline" color="gray" highContrast asChild><a href={REPO}>View on GitHub</a></Button>
           </Flex>
-          <Text as="p" size="2" color="gray" mt="4">For macOS so far. No downloads yet, so you build it yourself.</Text>
+          <Text as="p" size="2" color="gray" mt="4">For macOS, Windows and Linux. No downloads yet, so you build it yourself.</Text>
         </Section>
         <Shot eager name="code" height={400} narrow={440} alt="plainview with a file tree on the left and a TypeScript file on the right" />
 

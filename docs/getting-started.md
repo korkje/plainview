@@ -1,10 +1,10 @@
 # Get started
 
-plainview is in early development. It has only been tried on macOS, and there are no downloads yet, so for now you build it yourself.
+plainview is in early development. It runs on macOS, Windows and Linux, but only macOS is used daily so far. There are no downloads yet, so for now you build it yourself.
 
 ## Build and install
 
-You need [Rust](https://rustup.rs), [Node](https://nodejs.org) 22 or newer and [pnpm](https://pnpm.io).
+You need [Rust](https://rustup.rs), [Node](https://nodejs.org) 22 or newer and [pnpm](https://pnpm.io). On Windows and Linux, also install [what Tauri needs](https://v2.tauri.app/start/prerequisites/).
 
 ```sh
 git clone https://github.com/korkje/plainview
@@ -13,12 +13,16 @@ pnpm install
 pnpm build
 ```
 
-Move `target/release/bundle/macos/Plainview.app` to your Applications folder, and link the command:
+**macOS:** move `target/release/bundle/macos/Plainview.app` to your Applications folder, and link the command:
 
 ```sh
 sudo mkdir -p /usr/local/bin
 sudo ln -s /Applications/Plainview.app/Contents/MacOS/plainview /usr/local/bin/plainview
 ```
+
+**Windows:** run the installer in `target\release\bundle\nsis`. It adds the `plainview` command too.
+
+**Linux:** install the package in `target/release/bundle/deb` or `target/release/bundle/rpm`, which includes the command.
 
 > The `plainview` packages on npm and crates.io do not include the app. Until there is a release, build from source.
 
