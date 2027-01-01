@@ -69,6 +69,30 @@ test("folders", { concurrency: together, timeout: 120_000 }, async (t) => {
         ({ root }) => rm(join(root, "src/other.ts")));
       assert.equal((await waiting).code, 10);
     }),
+    t.test("long lines can be wrapped, and only then is there a button for it", async (t) => {
+      const { waiting } = await open(t, `
+        (await row("long.txt")).click(); await until(() => !$("#wrap").hidden);
+        // The setting is remembered, so an earlier run may have left it on.
+        if ($("#wrap").getAttribute("aria-pressed") === "true") { $("#wrap").click(); await sleep(100); }
+        const line = () => $(".cm-line");
+        const height = line().offsetHeight;
+        $("#wrap").click(); await until(() => line().offsetHeight > height * 1.5);
+        if ($("#wrap").hidden || $("#wrap").getAttribute("aria-pressed") !== "true") return;
+        // What is wrapped starts as far in as the line does.
+        const text = document.createTreeWalker(line(), NodeFilter.SHOW_TEXT).nextNode();
+        const box = (n) => { const range = document.createRange(); range.setStart(text, n); range.setEnd(text, n + 1); return range.getBoundingClientRect(); };
+        const first = box(4);
+        let n = 5; while (box(n).top < first.bottom) n++;
+        if (Math.abs(box(n).left - first.left) > 1) return;
+        $("#wrap").click(); await until(() => line().offsetHeight === height);
+        if ($("#wrap").hidden) return;
+        (await row("short.txt")).click(); await at("short.txt"); await sleep(300); if ($("#wrap").hidden) done();`,
+        async ({ write }) => {
+          await write("long.txt", `    ${"word ".repeat(200)}\n`);
+          await write("short.txt", "a\n");
+        });
+      assert.equal((await waiting).code, 10);
+    }),
     // Making links takes special rights on Windows.
     t.test("a link out of the folder says where it leads", { skip: process.platform === "win32" }, async (t) => {
       const { waiting } = await open(t, `

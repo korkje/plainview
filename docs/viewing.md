@@ -18,6 +18,8 @@ Press `E` to edit, and save when you are done. Editing is meant for small fixes,
 - Only what you changed is written. Line endings, permissions and links stay as they were.
 - If the file changed on disk while you were editing, you see both versions and choose.
 
+Lines too long for the window can be wrapped with the **Wrap** button, which shows up when there are any.
+
 ## Keys
 
 | macOS | Windows and Linux | Action |

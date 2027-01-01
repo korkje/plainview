@@ -27,6 +27,7 @@ interface Place {
 
 document.documentElement.toggleAttribute("data-mac", isMac);
 $("#save").title = `Save (${shortcut("S")})`;
+$("#wrap").title = `Wrap long lines (${isMac ? "⌥Z" : "Alt+Z"})`;
 $("#done").title = shortcut(isMac ? "↩" : "Enter");
 if (isWindows) $("#done").after($("#cancel"));
 $("#more").hidden = isMac;
@@ -98,6 +99,8 @@ function render() {
   const { viewer = null, env, exists, original, showChanges, preview } = current ?? ({} as Partial<OpenFile>);
   showPath(current ?? { path: "", real: null });
   // Labels stay the same, so that nothing moves when a button is used.
+  $("#wrap").hidden = !viewer?.hasLongLines || preview === true;
+  press("#wrap", settings.wrap);
   $("#edit").hidden = !viewer;
   press("#edit", viewer?.editing ?? false);
   $("#save").hidden = !viewer?.dirty;
@@ -495,6 +498,7 @@ function resizeSidebar(event: PointerEvent) {
 $("#message").textContent = begin.message ?? "Have a look, and say when you are done.";
 $("#about").textContent = begin.file?.path ?? folder ?? "";
 $("#told").hidden = !begin.file?.env;
+$("#wrap").onclick = () => (settings.wrap = !settings.wrap);
 $("#reveal").onclick = () => {
   revealed = !revealed;
   current?.viewer?.revealAll(revealed);
@@ -607,7 +611,7 @@ window.addEventListener("keydown", (event) => {
 
 settings.onChange = () => {
   if (current?.viewer) current.viewer.wrap = settings.wrap;
-  offer();
+  render();
 };
 
 if (begin.file) {

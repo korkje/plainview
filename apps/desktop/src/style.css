@@ -120,13 +120,15 @@ kbd { min-width: 36px; font: inherit; color: var(--text); text-align: right; }
 .pv-tree:focus-visible .pv-row.active { box-shadow: inset 0 0 0 1.5px var(--accent); }
 
 /* Code */
-.cm-editor { height: 100%; }
+.cm-editor { height: 100%; container-type: inline-size; }
 .cm-editor.cm-focused { outline: none; }
 /* Only for those who move with the keyboard, because every file has the focus when it opens. */
 [data-tabbing] :is(.cm-content[contenteditable="false"], .pv-markdown):focus { box-shadow: inset 0 0 0 2px var(--accent); }
 .cm-editor .cm-scroller { font: var(--code-size)/1.6 var(--mono); cursor: text; }
 .cm-editor .cm-content { padding: 10px 0; user-select: text; }
 .cm-editor .cm-line { padding: 0 16px 0 10px; }
+/* What is wrapped starts as far in as its line, but leaves room for text in a narrow window. */
+.cm-editor .pv-indented { --in: min(var(--indent), 30cqw); padding-left: calc(10px + var(--in)); text-indent: calc(-1 * var(--in)); }
 .cm-editor .cm-gutters { background: var(--bg); color: var(--faint); border: 0; }
 .cm-editor .cm-lineNumbers .cm-gutterElement { min-width: 44px; padding: 0 8px 0 12px; }
 .cm-editor .cm-activeLine { background: var(--hover); }
