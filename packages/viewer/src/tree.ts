@@ -53,6 +53,8 @@ export class Tree {
     this.dom.tabIndex = 0;
     this.dom.setAttribute("role", "tree");
     this.dom.setAttribute("aria-label", "Files");
+    // WebKit takes it for a tree only if nothing else comes between it and its rows.
+    this.space.setAttribute("role", "group");
     this.dom.append(this.space);
     options.parent.append(this.dom);
     this.dom.addEventListener("scroll", () => this.draw(), { passive: true });

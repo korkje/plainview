@@ -162,7 +162,7 @@ function show(file: app.FileView, path: string, line?: number | null) {
   };
   current = opened;
   if (file.document) {
-    const viewer = new Viewer({ parent: main, text: file.document.text, env: file.env, path, onChange: render, describedBy: isRequest ? "message about" : undefined });
+    const viewer = new Viewer({ parent: main, text: file.document.text, env: file.env, path, onChange: render, describedBy: isRequest ? `message about${file.env ? " told" : ""}` : undefined });
     viewer.wrap = settings.wrap;
     opened.viewer = viewer;
     if (canPreview(opened)) void setPreview(!line && !opened.showChanges);
