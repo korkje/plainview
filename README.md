@@ -14,6 +14,8 @@ On macOS and Linux:
 curl -fsSL https://plainview.ola.dev/install.sh | sh
 ```
 
+With npm, on all systems: `npm install -g plainview`, or `npx plainview` to just try it.
+
 Or [download it](https://github.com/korkje/plainview/releases/latest) for macOS, Windows or Linux. [Get started](https://plainview.ola.dev/docs/getting-started/) has the details for each system.
 
 ## Look at code
@@ -72,7 +74,7 @@ pnpm build    # makes an app or installer in target/release/bundle
 
 ```sh
 cargo test && pnpm check && pnpm test
-pnpm e2e:build && pnpm e2e    # opens real windows
+pnpm e2e:build && pnpm e2e    # on macOS, out of sight
 pnpm speed                    # measures a release build
 ```
 

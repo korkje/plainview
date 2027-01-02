@@ -18,6 +18,14 @@ irm https://plainview.ola.dev/install.ps1 | iex
 
 Both also install the `plainview` command, and bring plainview up to date when you run them again. Linux needs apt, dnf or zypper, and asks for your password.
 
+### With npm
+
+```sh
+npm install -g plainview
+```
+
+Or use it without installing, with `npx plainview`. Both bring the app itself. If plainview is already installed on your computer and is at least as new, that one opens instead. npm does not add the app to your Applications folder or Start menu. On Linux it needs WebKitGTK 4.1, which npm can't install.
+
 ### Or download it
 
 [Download the newest version](https://github.com/korkje/plainview/releases/latest).
@@ -28,7 +36,7 @@ Both also install the `plainview` command, and bring plainview up to date when y
 
 **Linux:** install the `.deb` or `.rpm` file, which includes the command.
 
-> The `plainview` packages on npm and crates.io do not include the app.
+> The `plainview` package on crates.io holds only the command, not the app.
 
 ## The short name
 
