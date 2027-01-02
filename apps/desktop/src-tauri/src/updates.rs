@@ -5,6 +5,7 @@
 //! to run.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -272,7 +273,16 @@ pub fn stay(app: &AppHandle) {
 
 /// Call when everything is closed and the app should end.
 pub fn finish(app: &AppHandle) {
+    let state = app.state::<Plainview>();
+    let windows = state.windows();
+    if !windows.is_empty() {
+        // Something was opened at the last moment, so stay for that.
+        drop(windows);
+        state.quitting.store(false, Ordering::Relaxed);
+        return stay(app);
+    }
     server::stop();
+    drop(windows);
     let (update, bytes, paths) = match std::mem::take(&mut *lock(&app.state::<Updates>().next)) {
         Next::Quit => return app.exit(0),
         Next::Restart(paths) => return restart(app, Reopen { paths, problem: None }),

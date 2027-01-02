@@ -211,7 +211,14 @@ fn show(app: &AppHandle, window: Window, title: &str) -> Result<(), String> {
     let _ = page.set_size(tauri::LogicalSize::new(width, height)).and_then(|()| page.center());
     #[cfg(feature = "e2e")]
     let _ = (width, height);
-    state.windows().insert(label.clone(), window);
+    {
+        let mut windows = state.windows();
+        // From then on nothing would keep the app running for this window.
+        if server::stopped() {
+            return Err("plainview is closing".into());
+        }
+        windows.insert(label.clone(), window);
+    }
     let _ = page.emit_to(&label, "begin", ());
     #[cfg(all(feature = "e2e", target_os = "macos"))]
     if macos::is_quiet() {
