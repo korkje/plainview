@@ -133,6 +133,8 @@ jobs:
           rm -rf /Applications/Plainview.app
           ditto target/aarch64-apple-darwin/release/bundle/macos/Plainview.app /Applications/Plainview.app
           .github/try-update.sh run update darwin-aarch64 Plainview.app.tar.gz /Applications/Plainview.app/Contents/MacOS/plainview
+          # The older app's command already has the version of the newer one, so it does not wait.
+          for _ in {1..30}; do diff -rq "$newer/Plainview.app" /Applications/Plainview.app > /dev/null 2>&1 && break; sleep 1; done
           diff -r "$newer/Plainview.app" /Applications/Plainview.app
           codesign --verify --deep --strict /Applications/Plainview.app
           sleep 5
