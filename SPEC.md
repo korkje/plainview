@@ -103,6 +103,13 @@ plainview cancel <id>                 # withdraw the request
 - `pv` is an optional shorthand. On macOS the app offers it when it installs the command, and elsewhere it is in the Help menu. It is not offered if another `pv` is on the `PATH`, because Pipe Viewer, a common Unix tool, uses the same name.
 - Setup never replaces an existing `pv`.
 
+### Updates
+
+- Once a day the app asks GitHub for the newest version number, and sends nothing else. This can be turned off in the menu.
+- A newer version shows as a quiet **Update** button, never while a request is open. Nothing is installed without asking.
+- On macOS and Windows the app replaces itself, with a download that carries plainview's signature, and opens the same windows again. On Linux and with npm, it says what to run.
+- `plainview update` does the same from a terminal. It refuses if a request is open or something is not saved.
+
 ### Request results
 
 `--wait`, `--detach`, `status` and `wait` print one JSON object to stdout. Errors and diagnostics go to stderr.

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { connect } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
@@ -196,6 +198,90 @@ test("requests", options, async (t) => {
       await noted();
       await writeFile(file, "A=fresh\n");
       assert.equal((await waiting).code, 10);
+    }),
+  ]);
+});
+
+/** Says that `version` is the newest one. Its download is not signed by plainview. */
+async function updates(t, { env }, version, updater) {
+  const asked = [];
+  const server = createServer((request, response) => {
+    asked.push(request.url);
+    const release = { signature: "bm90aGluZw==", url: `http://127.0.0.1:${server.address().port}/download` };
+    const systems = ["darwin-aarch64", "darwin-x86_64", "linux-x86_64", "linux-aarch64", "windows-x86_64"];
+    response.end(request.url === "/download" ? "not plainview" : JSON.stringify({ version, platforms: Object.fromEntries(systems.map((s) => [s, release])) }));
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  t.after(() => server.close());
+  env.PLAINVIEW_E2E_UPDATES = `http://127.0.0.1:${server.address().port}/latest.json`;
+  env.PLAINVIEW_E2E_UPDATER = updater;
+  return asked;
+}
+
+test("updates", options, async (t) => {
+  await Promise.all([
+    t.test("where the system installs plainview, the button says what to run", async (t) => {
+      const it = await setup(t, `
+        (await until(() => !$("#update").hidden && $("#update"))).click();
+        await note("run " + (await until(() => $("dialog code"))).textContent);`);
+      await updates(t, it, "99.0.0", "script");
+      await it.run(it.file);
+      await it.noted("run curl -fsSL");
+    }),
+    t.test("a download that plainview did not sign is refused", async (t) => {
+      const it = await setup(t, `
+        (await until(() => !$("#update").hidden && $("#update"))).click();
+        await until(() => !$("#notice").hidden && !$("#update").disabled);
+        await note("refused: " + $("#notice").textContent);`);
+      const asked = await updates(t, it, "99.0.0", "app");
+      await it.run(it.file);
+      await it.noted("refused: Could not get plainview 99.0.0");
+      assert.ok(asked.includes("/download"));
+      assert.equal((await it.run("status", "none")).stderr.trim(), "plainview: There is no request none", "the app is still there");
+    }),
+    t.test("the command waits for a request, which shows no button", async (t) => {
+      const it = await setup(t, `await sleep(1500); if ($("#update").hidden) await note("hidden");`);
+      await updates(t, it, "99.0.0", "app");
+      await it.run(it.file, "--detach");
+      await it.noted("hidden");
+      const { code, stderr } = await it.run("update");
+      assert.equal(code, 1);
+      assert.match(stderr, /a request is still open/);
+    }),
+    t.test("the command says when there is nothing newer", async (t) => {
+      const it = await setup(t, "");
+      await updates(t, it, "0.0.1", "app");
+      const { code, stdout } = await it.run("update");
+      assert.deepEqual([code, stdout.trim()], [0, "plainview is up to date"]);
+    }),
+    t.test("it looks once a day, and not at all when that is off", async (t) => {
+      const now = Math.floor(Date.now() / 1000);
+      for (const [known, looks] of [[{ looked: now - 60 }, 0], [{ off: true }, 0], [{ looked: now - 90_000 }, 1]]) {
+        const it = await setup(t, `await sleep(1500); await note("waited");`);
+        const asked = await updates(t, it, "0.0.1", "app");
+        await mkdir(join(it.dir, "run"));
+        await writeFile(join(it.dir, "run", "updates.json"), JSON.stringify(known));
+        await it.run(it.file);
+        await it.noted("waited");
+        assert.equal(asked.length, looks, JSON.stringify(known));
+      }
+    }),
+    // Node cannot reach the app's channel on Windows.
+    t.test("restarting opens the same file again", { skip: process.platform === "win32" }, async (t) => {
+      const it = await setup(t, `await note("showing " + $("#path b").textContent);`);
+      await it.run(it.file);
+      await it.noted("showing .env");
+      const pid = await readFile(join(it.dir, "run", "app.pid"), "utf8");
+      const reply = await new Promise((done) => {
+        const socket = connect(join(it.dir, "run", "app.sock"), () => socket.write('{"command":"restart"}\n'));
+        socket.on("data", (data) => done(JSON.parse(data)));
+      });
+      assert.equal(reply.reply, "opened");
+      const shown = async () => (await readFile(join(it.dir, "run", "notes.txt"), "utf8")).split("showing .env").length - 1;
+      for (const end = Date.now() + 20_000; (await shown()) < 2; await new Promise((r) => setTimeout(r, 100))) {
+        assert.ok(Date.now() < end, "the file did not come back");
+      }
+      assert.notEqual(await readFile(join(it.dir, "run", "app.pid"), "utf8"), pid);
     }),
   ]);
 });

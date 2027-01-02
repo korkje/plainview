@@ -19,6 +19,37 @@ pub enum Command {
     Status { id: String },
     Wait { id: String, timeout: Option<u64> },
     Cancel { id: String },
+    /// Look for a newer version, and install it if this app can do that itself.
+    Update,
+    /// Start again, because another version was installed. Refused if anything would be lost.
+    Restart,
+    /// Make room for another version. Refused if anything would be lost.
+    Quit,
+}
+
+/// What installs a newer version of the app that is running.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Updater {
+    /// The app itself.
+    App,
+    /// The install script, which uses the system's packages.
+    Script,
+    Npm,
+    /// It was built by hand.
+    Nobody,
+}
+
+impl Updater {
+    /// What to type to get the newest version.
+    pub fn command(self) -> &'static str {
+        match self {
+            Updater::App => "plainview update",
+            Updater::Script => "curl -fsSL https://pv.ola.dev/install.sh | sh",
+            Updater::Npm => "npm install -g plainview@latest",
+            Updater::Nobody => "git pull && pnpm build",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -36,6 +67,8 @@ pub struct Open {
 pub enum Reply {
     Opened,
     Request { result: RequestResult },
+    /// The newer version, if there is one. If the app installs it, that happens next.
+    Update { version: Option<String>, by: Updater },
     Error { message: String },
 }
 

@@ -26,7 +26,11 @@ If you have [added the short name](getting-started.md#the-short-name), `pv` does
 | `plainview wait <id>` | Wait for it, with `--timeout` if you like |
 | `plainview cancel <id>` | Withdraw it. A window with unsaved changes stays open |
 
-To open a file that is called `status`, `wait` or `cancel`, write `./status`.
+To open a file that is called `status`, `wait`, `cancel` or `update`, write `./status`.
+
+## Update
+
+`plainview update` installs the newest version. It stops if a request is open or something is not saved, so nothing is lost.
 
 ## Result
 

@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::platform::{self, Listener, Stream};
-use crate::protocol::{self, Command, Open, Reply, runtime_dir, socket_path};
+use crate::protocol::{self, Command, Open, Reply, Updater, runtime_dir, socket_path};
 use crate::requests::{Requests, Status};
 
 pub trait App: Send + Sync + 'static {
@@ -17,6 +17,14 @@ pub trait App: Send + Sync + 'static {
     fn withdrawn(&self, id: &str);
     /// The app was started again, from the system, with these files or none.
     fn launched(&self, _paths: Vec<PathBuf>) {}
+    /// Gives the newer version, if there is one, and what installs it.
+    fn update(&self) -> Result<(Option<String>, Updater), String> {
+        Ok((None, Updater::Nobody))
+    }
+    /// Ends the app, and starts it again if asked to, unless something would be lost.
+    fn quit(&self, _restart: bool) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 pub struct Server {
@@ -89,7 +97,7 @@ fn handle(mut stream: Stream, app: &dyn App, requests: &Requests) -> io::Result<
     BufReader::new(&stream).take(64 * 1024).read_line(&mut line)?;
     let reply = match serde_json::from_str(&line) {
         // Without a reply, the command knows that it should start the app again.
-        Ok(Command::Open(_) | Command::Launch { .. } | Command::Ping) if STOPPED.load(Ordering::SeqCst) => return Ok(()),
+        Ok(Command::Open(_) | Command::Launch { .. } | Command::Ping | Command::Update) if STOPPED.load(Ordering::SeqCst) => return Ok(()),
         Ok(command) => run(command, app, requests),
         Err(_) => Reply::Error { message: "The app did not understand the command".into() },
     };
@@ -103,8 +111,18 @@ fn run(command: Command, app: &dyn App, requests: &Requests) -> Reply {
         Some(result) => Reply::Request { result },
         None => Reply::Error { message: format!("There is no request {id}") },
     };
+    let done = |result: Result<(), String>| match result {
+        Ok(()) => Reply::Opened,
+        Err(message) => Reply::Error { message },
+    };
     match command {
         Command::Ping => Reply::Opened,
+        Command::Update => match app.update() {
+            Ok((version, by)) => Reply::Update { version, by },
+            Err(message) => Reply::Error { message },
+        },
+        Command::Restart => done(app.quit(true)),
+        Command::Quit => done(app.quit(false)),
         Command::Launch { paths } => {
             app.launched(paths);
             Reply::Opened

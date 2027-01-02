@@ -68,6 +68,7 @@ header.titlebar { gap: 10px; padding: 0 5px 0 16px; box-shadow: inset 0 -1px var
 .tools { margin-left: auto; display: flex; gap: 2px; }
 .tools button { height: 22px; padding: 0 8px; border-radius: 5px; color: var(--quiet); }
 .tools button:hover { color: var(--text); }
+#update { color: var(--accent); }
 .tools button[aria-pressed="true"] { background: var(--fill); color: var(--text); }
 #more::before { content: ""; width: 14px; height: 14px; background: radial-gradient(circle, currentColor 1.25px, transparent 1.75px) 0 0 / 4.67px 100%; }
 /* The buttons that the page draws, where the system draws none. */
@@ -205,6 +206,7 @@ dialog::backdrop { background: light-dark(rgb(30 35 45 / 0.16), rgb(0 0 0 / 0.4)
 }
 h2 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
 h3 { margin: 0 0 6px; font-size: 12px; font-weight: 500; color: var(--quiet); }
+dialog code { display: block; margin-top: 8px; padding: 8px 10px; border-radius: 6px; background: var(--hover); font: 12px/1.5 var(--mono); overflow-wrap: anywhere; user-select: text; }
 .pv-buttons button { min-width: 84px; }
 .pv-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 .versions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }

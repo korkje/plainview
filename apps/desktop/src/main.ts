@@ -123,6 +123,11 @@ function render() {
   $("#preview").hidden = preview == null;
   press("#preview", preview ?? false);
   $("#request").hidden = !isRequest;
+  // A request is not the time for it.
+  $("#update").hidden = !newer || isRequest;
+  $("#update").textContent = updating ? "Updating…" : "Update";
+  $("#update").title = `Get plainview ${newer}. Your windows open again afterwards.`;
+  $<HTMLButtonElement>("#update").disabled = updating;
   offer();
 }
 
@@ -400,6 +405,38 @@ function goTo({ line, focus }: { line: number | null; focus: string | null }) {
   else if (line) void setPreview(false).then(() => current?.viewer?.goToLine(line));
 }
 
+// Updates
+
+let newer: string | null = null;
+let updating = false;
+
+function offerUpdate(version: string | null) {
+  newer = version;
+  updating = false;
+  render();
+}
+
+async function update() {
+  const version = newer;
+  updating = true;
+  render();
+  let command: string | null = null;
+  try {
+    command = await app.update();
+    // Otherwise it is about to close the windows, or someone chose to stay.
+    if (command) updating = false;
+  } catch (error) {
+    updating = false;
+    notify(String(error));
+  }
+  render();
+  if (!command) return;
+  const body = document.createElement("div");
+  body.append("Run this in a terminal:", Object.assign(document.createElement("code"), { textContent: command }));
+  const choice = await ask(`plainview ${version} is out`, body, [{ label: "Copy Command", value: "copy" }, { label: "Not Now", value: "" }], "");
+  if (choice) await navigator.clipboard.writeText(command);
+}
+
 // The folder
 
 function showSidebar(shown: boolean) {
@@ -525,6 +562,7 @@ $("#edit").onclick = () => {
   else void startEditing();
 };
 $("#save").onclick = saveNow;
+$("#update").onclick = () => void update().catch((error) => notify(String(error)));
 $("#done").onclick = done;
 const cancel = () =>
   current?.viewer?.dirty
@@ -670,6 +708,8 @@ window.addEventListener("resize", () =>
 await app.on("command", run);
 await app.on("close", () => void close(false));
 await app.on("goto", goTo);
+await app.on("update", offerUpdate);
+void app.newerVersion().then(offerUpdate);
 await app.on("disk", (disk) => {
   if (busy) waiting = disk;
   else void exclusively(() => diskChanged(disk));

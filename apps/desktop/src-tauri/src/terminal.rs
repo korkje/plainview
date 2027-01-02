@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use plainview_core::install::{self, NAMES, State};
+use plainview_core::install::{self, NAMES, State, is_npm};
 use tauri::AppHandle;
 use tauri_plugin_dialog::{MessageDialogButtons, MessageDialogResult};
 
@@ -39,12 +39,6 @@ fn states(command: &Path) -> [State; 2] {
     #[cfg(feature = "e2e")]
     let folders = std::env::var_os("PLAINVIEW_E2E_BIN").map_or(folders, |folder| vec![folder.into()]);
     NAMES.map(|name| install::state(name, command, &folders))
-}
-
-/// Whether npm brought this copy. npm takes care of the command then, and may remove
-/// the copy at any time, so nothing should lead to it.
-fn is_npm(command: &Path) -> bool {
-    command.components().any(|part| part.as_os_str() == "node_modules")
 }
 
 /// Whether the terminal does not know `plainview` yet.

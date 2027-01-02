@@ -20,7 +20,7 @@ pub fn all() -> impl Fn(Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
         start, ready, open_file, image, save, accept, finish, keep_open, choose, list, index, find, search, changes,
         committed, open_link,
         set_unsaved, crate::menu::set_menu, crate::menu::show_menu, crate::terminal::command_missing,
-        crate::terminal::install_command, maximize_button, terminate, press, may_log_out, hand_over, sheet, click_maximize, note, window_buttons
+        crate::terminal::install_command, crate::updates::newer_version, crate::updates::update, maximize_button, terminate, press, may_log_out, hand_over, sheet, click_maximize, note, window_buttons
     ]
 }
 
@@ -266,8 +266,9 @@ fn maximize_button(window: WebviewWindow, place: Option<[i32; 4]>) -> Result<()>
 }
 
 #[tauri::command]
-fn keep_open(state: State<Plainview>) {
+fn keep_open(app: AppHandle, state: State<Plainview>) {
     state.quitting.store(false, Ordering::Relaxed);
+    crate::updates::stay(&app);
 }
 
 #[tauri::command]

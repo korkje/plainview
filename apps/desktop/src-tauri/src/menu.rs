@@ -60,9 +60,13 @@ fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     // Elsewhere the command is there already, and only the short one is missing.
     let title = if cfg!(target_os = "macos") { "Install Command…" } else { "Add Short Command…" };
     let install = item("install-command", title, None)?;
+    let updates = item("check-updates", "Check for Updates…", None)?;
+    let daily = crate::updates::menu_item(app)?;
     #[cfg(target_os = "macos")]
     let main = SubmenuBuilder::new(app, "Plainview")
         .about(Some(AboutMetadata::default()))
+        .item(&updates)
+        .item(&daily)
         .separator()
         .item(&install)
         .separator()
@@ -138,7 +142,7 @@ fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let help = help.item(&install).about(Some(AboutMetadata::default())).build()?;
+        let help = help.item(&install).separator().item(&updates).item(&daily).separator().about(Some(AboutMetadata::default())).build()?;
         MenuBuilder::new(app).items(&[&file, &edit, &view, &go, &help]).separator().item(&quit).build()
     }
 }
@@ -152,6 +156,11 @@ pub fn chosen(app: &AppHandle, id: &str) {
             let app = app.clone();
             std::thread::spawn(move || crate::terminal::install_command(app));
         }
+        "check-updates" => {
+            let app = app.clone();
+            std::thread::spawn(move || crate::updates::look_and_tell(&app));
+        }
+        "daily-updates" => crate::updates::toggle_daily(app),
         "help" => drop(crate::commands::open_link("https://plainview.ola.dev/getting-started/".into())),
         _ => {
             let front = lock(&app.state::<Commands>().front).clone();

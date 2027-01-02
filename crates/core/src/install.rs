@@ -7,6 +7,19 @@ use std::path::{Path, PathBuf};
 
 pub const NAMES: [&str; 2] = ["plainview", "pv"];
 
+pub type Version = [u32; 3];
+
+pub fn parse_version(text: &str) -> Option<Version> {
+    let numbers: Vec<u32> = text.trim().split('.').map(|part| part.parse().ok()).collect::<Option<_>>()?;
+    numbers.try_into().ok()
+}
+
+/// Whether npm brought this copy. npm takes care of the command then, and may remove
+/// the copy at any time, so nothing should lead to it.
+pub fn is_npm(path: &Path) -> bool {
+    path.components().any(|part| part.as_os_str() == "node_modules")
+}
+
 #[derive(Debug, PartialEq)]
 pub enum State {
     Missing,

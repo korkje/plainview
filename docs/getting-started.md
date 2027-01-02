@@ -16,7 +16,7 @@ On Windows, run this in PowerShell:
 irm https://pv.ola.dev/install.ps1 | iex
 ```
 
-Both also install the `plainview` command, and bring plainview up to date when you run them again. Linux needs apt, dnf or zypper, and asks for your password.
+Both also install the `plainview` command. Linux needs apt, dnf or zypper, and asks for your password.
 
 ### With npm
 
@@ -37,6 +37,18 @@ Or use it without installing, with `npx plainview`. Both bring the app itself. I
 **Linux:** install the `.deb` or `.rpm` file, which includes the command.
 
 > The `plainview` package on crates.io holds only the command, not the app.
+
+## Update
+
+When there is a newer version, an **Update** button shows up in the title bar. It closes your windows, asking first about unsaved changes, and opens them again in the new version. Or run:
+
+```sh
+plainview update
+```
+
+On Linux, and for a copy from npm, the button shows what to run instead. `plainview update` runs that for you.
+
+plainview looks for a newer version once a day. You can [turn that off](security.md#updates), or look right away with **Check for Updates** in the menu.
 
 ## The short name
 

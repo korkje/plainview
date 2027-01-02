@@ -91,6 +91,10 @@ export const toggleMaximize = () => getCurrentWebviewWindow().toggleMaximize();
 /** Tells Windows where the page draws this button, in pixels of the screen, or that it does not. */
 export const maximizeButton = (place: [x: number, y: number, width: number, height: number] | null) =>
   invoke<void>("maximize_button", { place });
+/** The newer version, if one has been found. */
+export const newerVersion = () => invoke<string | null>("newer_version");
+/** Installs it, which closes all windows and opens them again. Gives the command to run if the app can't. */
+export const update = () => invoke<string | null>("update");
 export const keepOpen = () => invoke<void>("keep_open");
 
 interface Events {
@@ -103,6 +107,8 @@ interface Events {
   /** Chosen in the menu bar. */
   command: string;
   withdrawn: null;
+  /** A newer version was found, or the last one turned out not to be wanted. */
+  update: string | null;
   /** How the maximize button looks on Windows, which keeps the mouse from the page there. */
   maximize: "" | "hovered" | "pressed";
   goto: { line: number | null; focus: string | null };
