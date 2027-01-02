@@ -1,6 +1,6 @@
 # plainview
 
-Status: draft 1, 2027-01-01.
+Status: version 1 is built, 2027-01-02. What is described under later versions is not.
 
 plainview is a small, open source, cross-platform desktop app for looking at code. Open anything instantly, read it comfortably, change a value when you need to. Agents can open it for you and find out what you did.
 
@@ -23,7 +23,7 @@ Most code is now written by agents, so many developers no longer need an IDE. Th
 - Built-in AI, accounts, telemetry
 - A plugin system
 
-An "Open in..." command hands the file to a real editor when one is needed.
+A real editor does these better. Handing a file over to one is listed under Later.
 
 ## Look and feel
 
@@ -55,7 +55,7 @@ An "Open in..." command hands the file to a real editor when one is needed.
 - `E` or the Edit button starts editing. `Esc` returns to viewing and keeps unsaved changes.
 - Typing, undo and redo, find and replace, save. Nothing else.
 - Saving is always explicit, and unsaved files are clearly marked.
-- Saving preserves encoding, line endings, final newline, file permissions and symlinks. Changing one value produces a one-line diff.
+- Files must be UTF-8, with or without a byte order mark. Saving preserves that, line endings, final newline, file permissions and symlinks. Changing one value produces a one-line diff.
 - A failed save leaves the original file intact.
 - If the file changed on disk while you had unsaved edits, show both versions and ask. Never pick one silently.
 - Closing with unsaved changes asks first.
@@ -144,6 +144,8 @@ Before building review comments, try Diffity, difit and revdiff, which already o
 
 ## Later
 
+- An "Open in…" command that hands the file to a real editor.
+- Encodings other than UTF-8.
 - Publish the viewer, tree and diff as a web component for other tools to embed.
 - Open folders over SSH.
 

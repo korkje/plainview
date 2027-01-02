@@ -2,6 +2,7 @@
 //! which keys changed. `packages/viewer/src/env.ts` is its twin and decides what
 //! to mask. Both are tested against `fixtures/env.json`; change them together.
 
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -116,21 +117,25 @@ pub fn parse(text: &str) -> Vec<Entry> {
 
 /// Names of keys that were added, removed or given another value.
 pub fn changed_keys(before: &str, after: &str) -> Vec<String> {
-    fn values<'a>(entries: &'a [Entry], key: &str) -> Vec<&'a str> {
-        entries
-            .iter()
-            .filter(|e| !e.commented && e.key.as_deref() == Some(key))
-            .map(|e| e.value.as_str())
-            .collect()
+    fn values(entries: &[Entry]) -> HashMap<&str, Vec<&str>> {
+        let mut values: HashMap<&str, Vec<&str>> = HashMap::new();
+        for entry in entries.iter().filter(|e| !e.commented) {
+            if let Some(key) = &entry.key {
+                values.entry(key).or_default().push(&entry.value);
+            }
+        }
+        values
     }
     let (before, after) = (parse(before), parse(after));
-    let mut changed: Vec<String> = Vec::new();
+    let (old, new) = (values(&before), values(&after));
+    let mut seen = HashSet::new();
+    let mut changed = Vec::new();
     for entry in after.iter().chain(&before).filter(|e| !e.commented) {
-        if let Some(key) = &entry.key
-            && !changed.contains(key)
-            && values(&before, key) != values(&after, key)
+        if let Some(key) = entry.key.as_deref()
+            && seen.insert(key)
+            && old.get(key) != new.get(key)
         {
-            changed.push(key.clone());
+            changed.push(key.to_string());
         }
     }
     changed
@@ -158,6 +163,12 @@ mod tests {
         let before = "A=1\nB=2\nC=3\n# D=4\n";
         let after = "A=1\nB=changed\n# D=5\nE=\n";
         assert_eq!(changed_keys(before, after), ["B", "E", "C"]);
+    }
+
+    #[test]
+    fn a_repeated_key_is_reported_once() {
+        assert_eq!(changed_keys("A=1\nA=2\n", "A=2\nA=1\n"), ["A"]);
+        assert!(changed_keys("A=1\nB=1\nA=2\n", "A=1\nA=2\nB=1\n").is_empty());
     }
 
     #[test]

@@ -39,6 +39,10 @@ export function ask<T>(title: string, body: string | Node, choices: Choice<T>[],
     };
     const content = document.createElement("div");
     content.append(body);
+    if (typeof body === "string") {
+      content.id = "pv-question";
+      dialog.setAttribute("aria-describedby", content.id);
+    }
     dialog.append(heading, content, buttons);
     document.body.append(dialog);
     dialog.showModal();

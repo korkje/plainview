@@ -6,6 +6,7 @@ export function renderMarkdown(text: string): HTMLElement {
   const dom = document.createElement("article");
   dom.className = "pv-markdown";
   dom.tabIndex = 0;
+  dom.setAttribute("aria-label", "Preview");
   const body = text.replace(/^---\n[\s\S]*?\n---(\n|$)/, "");
   const safe: DocumentFragment | null = DOMPurify.sanitize(marked.parse(body, { async: false }), {
     RETURN_DOM_FRAGMENT: true,

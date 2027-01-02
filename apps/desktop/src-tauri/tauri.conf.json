@@ -32,6 +32,7 @@
     ],
     "publisher": "Ola Næss Kaldestad",
     "homepage": "https://plainview.ola.dev",
+    "category": "DeveloperTool",
     "shortDescription": "A small app for looking at code",
     "macOS": {
       "minimumSystemVersion": "14.5",

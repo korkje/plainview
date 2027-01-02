@@ -103,11 +103,13 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 main > img { display: block; max-width: 100%; max-height: 100%; margin: auto; object-fit: contain; }
 
 .hint { margin: auto; padding-bottom: 40px; display: grid; gap: 8px; font-size: 12px; color: var(--quiet); }
-.hint span { display: flex; align-items: center; gap: 12px; }
+/* The keys in one column and what they do in another. */
+.hint:has(kbd) { grid-template-columns: auto auto; column-gap: 12px; }
+.hint span { display: contents; }
 .hint .pv-buttons { justify-content: center; margin-top: 8px; }
 .hint .quiet { justify-self: center; font-size: 12px; color: var(--quiet); }
 .hint .quiet:hover { color: var(--text); }
-kbd { min-width: 36px; font: inherit; color: var(--text); text-align: right; }
+kbd { font: inherit; color: var(--text); text-align: right; }
 
 /* A choice between two lists */
 .segments { flex: none; display: flex; margin: 0 10px 8px; padding: 2px; border-radius: 7px; background: var(--fill); }
@@ -224,6 +226,19 @@ h3 { margin: 0 0 6px; font-size: 12px; font-weight: 500; color: var(--quiet); }
 
 @media (prefers-contrast: more) {
   :root { --quiet: var(--text); --faint: light-dark(#5d646f, #a9b0bb); --line: light-dark(rgb(0 0 0 / 0.4), rgb(255 255 255 / 0.4)); }
+}
+
+/* High contrast on Windows replaces every background, so what is chosen needs a colour of its own. */
+@media (forced-colors: active) {
+  button:not(.window-buttons *) { border: 1px solid ButtonBorder; }
+  [aria-selected="true"], [aria-pressed="true"], [data-look="hovered"], [data-look="pressed"] { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; }
+  [aria-selected="true"] :is(.name, small, b) { color: inherit !important; }
+  .pv-tree:focus-visible .pv-row.active { outline: 2px solid CanvasText; outline-offset: -2px; }
+  .pv-row.folder::before, .pv-row.contains-changes::after, #more::before { forced-color-adjust: none; }
+  .pv-row.folder::before, .pv-row.contains-changes::after { background: CanvasText; }
+  .cm-editor .cm-selectionBackground, .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { forced-color-adjust: none; background: Highlight; opacity: 0.4; }
+  .cm-changedLine, .cm-deletedChunk, .pv-differs { border-left: 3px solid CanvasText; }
+  dialog, #notice, #request { border: 1px solid CanvasText; }
 }
 
 /* Markdown */

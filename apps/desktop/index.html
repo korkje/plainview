@@ -6,9 +6,9 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <nav id="sidebar" hidden>
+    <nav id="sidebar" aria-label="Sidebar" hidden>
       <div class="titlebar" data-tauri-drag-region></div>
-      <div id="filter" class="segments">
+      <div id="filter" class="segments" role="group" aria-label="Files to show">
         <button id="all" aria-pressed="true">Files</button>
         <button id="changed" aria-pressed="false">Changed</button>
       </div>
@@ -25,7 +25,7 @@
           <button id="preview" title="Show the formatted text" hidden aria-pressed="false">Preview</button>
           <button id="edit" title="Edit (E)" hidden aria-pressed="false">Edit</button>
           <button id="save" class="filled" hidden>Save</button>
-          <button id="more" title="More" aria-label="More" hidden></button>
+          <button id="more" title="More" aria-label="More" aria-haspopup="menu" hidden></button>
         </div>
       </header>
       <section id="request" hidden aria-labelledby="message">
