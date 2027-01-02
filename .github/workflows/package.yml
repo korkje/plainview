@@ -117,8 +117,8 @@ jobs:
             target/release/bundle/deb/*.deb
             target/release/bundle/rpm/*.rpm
             target/release/bundle/nsis/*.exe
-            npm/plainview-linux-*.tgz
-            npm/plainview-win32-*.tgz
+            npm/korkje-plainview-linux-*.tgz
+            npm/korkje-plainview-win32-*.tgz
 
   sign:
     if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'main')
@@ -163,7 +163,7 @@ jobs:
           node packages/npm/pack.mjs npm
           node packages/npm/pack.mjs npm darwin out/Plainview.app
           .github/try-npm.sh npm node_modules
-          codesign --verify --deep --strict --check-notarization -R=notarized "$(tar -xzf npm/plainview-darwin-*.tgz -C "$RUNNER_TEMP" && echo "$RUNNER_TEMP/package/Plainview.app")"
+          codesign --verify --deep --strict --check-notarization -R=notarized "$(tar -xzf npm/korkje-plainview-darwin-*.tgz -C "$RUNNER_TEMP" && echo "$RUNNER_TEMP/package/Plainview.app")"
           hdiutil attach -quiet -mountpoint /tmp/plainview out/*.dmg
           cp -R /tmp/plainview/Plainview.app /Applications/
           .github/try.sh /Applications/Plainview.app/Contents/MacOS/plainview

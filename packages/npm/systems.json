@@ -1,7 +1,7 @@
 {
   "systems": [
-    { "name": "plainview-darwin", "os": "darwin", "cpu": ["arm64", "x64"], "command": "Plainview.app/Contents/MacOS/plainview" },
-    { "name": "plainview-linux-x64", "os": "linux", "cpu": ["x64"], "libc": ["glibc"], "command": "plainview" },
-    { "name": "plainview-win32-x64", "os": "win32", "cpu": ["x64"], "command": "plainview.exe" }
+    { "name": "@korkje/plainview-darwin", "os": "darwin", "cpu": ["arm64", "x64"], "command": "Plainview.app/Contents/MacOS/plainview" },
+    { "name": "@korkje/plainview-linux-x64", "os": "linux", "cpu": ["x64"], "libc": ["glibc"], "command": "plainview" },
+    { "name": "@korkje/plainview-win32-x64", "os": "win32", "cpu": ["x64"], "command": "plainview.exe" }
   ]
 }

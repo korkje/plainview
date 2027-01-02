@@ -86,8 +86,9 @@ jobs:
       - run: |
           version=${GITHUB_REF_NAME#v}
           find files -name '*.tgz' -exec mv {} . \;
-          for name in plainview-darwin plainview-linux-x64 plainview-win32-x64 plainview; do
-            npm view "$name@$version" version 2> /dev/null | grep -q . || npm publish --access public "./$name-$version.tgz"
+          for name in @korkje/plainview-darwin @korkje/plainview-linux-x64 @korkje/plainview-win32-x64 plainview; do
+            file=$(tr / - <<< "${name#@}")
+            npm view "$name@$version" version 2> /dev/null | grep -q . || npm publish --access public "./$file-$version.tgz"
           done
   # Last, so that the downloads and the packages become public together.
   publish:
