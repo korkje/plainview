@@ -47,19 +47,24 @@ interface MaskState {
   /** Starts of the entries the user has revealed. */
   shown: number[];
   all: boolean;
+  /** The entry being edited, which is not masked. */
+  editing: EnvEntry | undefined;
   decorations: DecorationSet;
 }
 
-function decorate(state: EditorState, { entries, shown, all }: Omit<MaskState, "decorations">) {
-  const ranges: Range<Decoration>[] = [];
+function editedEntry(state: EditorState, entries: EnvEntry[]) {
   const { head } = state.selection.main;
+  return state.readOnly ? undefined : entries.find((e) => head >= e.valueFrom && head <= e.valueTo);
+}
+
+function decorate(state: EditorState, { entries, shown, all, editing }: Omit<MaskState, "decorations">) {
+  const ranges: Range<Decoration>[] = [];
   for (const entry of entries) {
     if (entry.key !== null && !entry.commented) {
       const at = state.sliceDoc(entry.from, entry.valueFrom).indexOf(entry.key);
       ranges.push(keyMark.range(entry.from + at, entry.from + at + entry.key.length));
     }
-    const editing = !state.readOnly && head >= entry.valueFrom && head <= entry.valueTo;
-    if (all || editing || shown.includes(entry.from)) continue;
+    if (all || entry === editing || shown.includes(entry.from)) continue;
     // One mask per line, because a mask cannot hide line breaks.
     for (let pos = entry.valueFrom; pos <= entry.valueTo; ) {
       const line = state.doc.lineAt(pos);
@@ -68,30 +73,40 @@ function decorate(state: EditorState, { entries, shown, all }: Omit<MaskState, "
       pos = line.to + 1;
     }
   }
-  for (let n = 1; n <= state.doc.lines; n++) {
-    const line = state.doc.line(n);
-    const inValue = entries.some((e) => !e.commented && line.from > e.from && line.from <= e.valueTo);
-    if (!inValue && /^\s*#/.test(line.text)) ranges.push(commentMark.range(line.from, line.to));
+  let next = 0;
+  let pos = 0;
+  for (const text of state.doc.iterLines()) {
+    // A line that starts inside a value is part of it, whatever it looks like.
+    while (next < entries.length && (entries[next]!.commented || entries[next]!.valueTo < pos)) next++;
+    const inValue = next < entries.length && entries[next]!.from < pos;
+    if (!inValue && /^\s*#/.test(text)) ranges.push(commentMark.range(pos, pos + text.length));
+    pos += text.length + 1;
   }
   return Decoration.set(ranges, true);
 }
 
 const field = StateField.define<MaskState>({
   create(state) {
-    const base = { entries: parseEnv(state.doc.toString()), shown: [], all: false };
+    const entries = parseEnv(state.doc.toString());
+    const base = { entries, shown: [], all: false, editing: editedEntry(state, entries) };
     return { ...base, decorations: decorate(state, base) };
   },
   update(old, tr) {
     let { entries, shown, all } = old;
     if (tr.docChanged) {
       entries = parseEnv(tr.newDoc.toString());
-      shown = shown.map((pos) => tr.changes.mapPos(pos, 1)).filter((pos) => entries.some((e) => e.from === pos));
+      if (shown.length) {
+        const starts = new Set(entries.map((e) => e.from));
+        shown = shown.map((pos) => tr.changes.mapPos(pos, 1)).filter((pos) => starts.has(pos));
+      }
     }
     for (const effect of tr.effects) {
       if (effect.is(reveal)) shown = [...shown, effect.value];
       if (effect.is(revealAll)) [all, shown] = [effect.value, []];
     }
-    const base = { entries, shown, all };
+    const editing = editedEntry(tr.state, entries);
+    if (entries === old.entries && shown === old.shown && all === old.all && editing === old.editing) return old;
+    const base = { entries, shown, all, editing };
     return { ...base, decorations: decorate(tr.state, base) };
   },
   provide: (f) => EditorView.decorations.from(f, (value) => value.decorations),

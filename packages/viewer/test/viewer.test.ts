@@ -34,6 +34,12 @@ test("reveals one value, or all", () => {
   expect(shown()).not.toContain("secret");
 });
 
+test("a line in a value is not a comment, whatever it looks like", () => {
+  open('# one\nA="x\n# two"\n  # three\nB=1\n# four');
+  viewer.revealAll(true);
+  expect([...document.querySelectorAll(".pv-comment")].map((e) => e.textContent)).toEqual(["# one", "  # three", "# four"]);
+});
+
 test("copying and searching do not take hidden values along", () => {
   open("A=secret1\nB=secret2");
   const copied = () => {

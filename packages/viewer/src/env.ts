@@ -58,7 +58,9 @@ export function parseEnv(text: string): EnvEntry[] {
     afterStray = false;
     const quote = value[0];
     if (quote && "\"'`".includes(quote) && !closes(value.slice(1), quote)) {
-      const end = lines.findIndex((other, j) => j > i && closes(other, quote));
+      let end = i + 1;
+      while (end < lines.length && !closes(lines[end]!, quote)) end++;
+      if (end === lines.length) end = i;
       while (i < end) {
         i++;
         valueTo = start + trimEnd(lines[i]!).length;
