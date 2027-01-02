@@ -11,7 +11,7 @@ Open a file, read it, change a value when you need to. Agents can open it for yo
 On macOS and Linux:
 
 ```sh
-curl -fsSL https://plainview.ola.dev/install.sh | sh
+curl -fsSL https://pv.ola.dev/install.sh | sh
 ```
 
 With npm, on all systems: `npm install -g plainview`, or `npx plainview` to just try it.

@@ -7,13 +7,13 @@ plainview is in early development. It runs on macOS, Windows and Linux, but only
 On macOS and Linux, run this in a terminal:
 
 ```sh
-curl -fsSL https://plainview.ola.dev/install.sh | sh
+curl -fsSL https://pv.ola.dev/install.sh | sh
 ```
 
 On Windows, run this in PowerShell:
 
 ```powershell
-irm https://plainview.ola.dev/install.ps1 | iex
+irm https://pv.ola.dev/install.ps1 | iex
 ```
 
 Both also install the `plainview` command, and bring plainview up to date when you run them again. Linux needs apt, dnf or zypper, and asks for your password.

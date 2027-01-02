@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs plainview, or brings it up to date, on macOS and Linux:
-#   curl -fsSL https://plainview.ola.dev/install.sh | sh
+#   curl -fsSL https://pv.ola.dev/install.sh | sh
 # On macOS it puts the app in Applications and its command on the PATH.
 # On Linux it installs the .deb or .rpm package, which asks for your password.
 set -eu

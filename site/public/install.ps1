@@ -1,5 +1,5 @@
 # Installs plainview, or brings it up to date, on Windows:
-#   irm https://plainview.ola.dev/install.ps1 | iex
+#   irm https://pv.ola.dev/install.ps1 | iex
 & {
   $ErrorActionPreference = "Stop"
   $ProgressPreference = "SilentlyContinue" # It makes downloads slow in older versions.
