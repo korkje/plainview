@@ -7,7 +7,7 @@ name: Package
 on:
   workflow_call:
   pull_request:
-    paths: [.github/workflows/package.yml, apps/desktop/src-tauri/tauri.*, .github/sign.sh, .github/image/**, .github/try.sh, apps/desktop/src-tauri/windows/**]
+    paths: [.github/workflows/package.yml, apps/desktop/src-tauri/tauri.*, .github/sign.sh, .github/image/**, .github/try*.sh, packages/npm/**, apps/desktop/src-tauri/windows/**]
 
 permissions:
   contents: read
@@ -52,25 +52,39 @@ jobs:
       - if: runner.os == 'macOS'
         name: Try it
         run: |
+          node packages/npm/pack.mjs npm
+          node packages/npm/pack.mjs npm darwin target/universal-apple-darwin/release/bundle/macos/Plainview.app
+          .github/try-npm.sh npm node_modules
           hdiutil attach -quiet -mountpoint /tmp/plainview target/universal-apple-darwin/release/bundle/dmg/*.dmg
           cp -R /tmp/plainview/Plainview.app /Applications/
           codesign --verify --deep --strict /Applications/Plainview.app
           lipo -archs /Applications/Plainview.app/Contents/MacOS/plainview-app
           .github/try.sh /Applications/Plainview.app/Contents/MacOS/plainview
+          pkill -x plainview-app
+          .github/try-npm.sh npm /Applications/Plainview.app
           # Packed, because an artifact forgets which files can be run.
           ditto -c -k --keepParent target/universal-apple-darwin/release/bundle/macos/Plainview.app app.zip
       - if: runner.os == 'Linux'
         name: Try it
         run: |
+          node packages/npm/pack.mjs npm
+          node packages/npm/pack.mjs npm linux target/release/plainview target/release/plainview-app
+          xvfb-run -a .github/try-npm.sh npm node_modules
           sudo apt-get install -y ./target/release/bundle/deb/*.deb
           cat /usr/share/applications/*lainview*.desktop
           xvfb-run -a .github/try.sh plainview
+          pkill -x plainview-app
+          xvfb-run -a .github/try-npm.sh npm /usr/bin/plainview-app
       - if: runner.os == 'Windows'
         name: Try it
         shell: pwsh
         run: |
           function UserPath { (Get-Item HKCU:\Environment).GetValue("Path", "", "DoNotExpandEnvironmentNames") }
           function Check($ok, $what) { if ($ok) { "ok: $what" } else { throw "not ok: $what" } }
+          node packages/npm/pack.mjs npm
+          node packages/npm/pack.mjs npm win32 target/release/plainview.exe target/release/plainview-app.exe
+          bash .github/try-npm.sh npm node_modules
+          Check (-not $LASTEXITCODE) "npm's own copy works"
           $before = UserPath
           Start-Process -Wait (Get-Item target/release/bundle/nsis/*.exe) /S
           $added = (UserPath).Split(";")[-1]
@@ -80,6 +94,8 @@ jobs:
           bash .github/try.sh plainview
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Stop-Process -Name plainview-app
+          bash .github/try-npm.sh npm AppData
+          Check (-not $LASTEXITCODE) "the command from npm opens the installed app"
           # As the app does when asked for the short command.
           Copy-Item "$added\plainview.exe" "$added\pv.exe"
           Start-Process -Wait "$added\uninstall.exe" /S
@@ -101,6 +117,8 @@ jobs:
             target/release/bundle/deb/*.deb
             target/release/bundle/rpm/*.rpm
             target/release/bundle/nsis/*.exe
+            npm/korkje-plainview-linux-*.tgz
+            npm/korkje-plainview-win32-*.tgz
 
   sign:
     if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'main')
@@ -142,6 +160,10 @@ jobs:
           env -u CERTIFICATE -u CERTIFICATE_PASSWORD -u API_KEY .github/sign.sh out/Plainview.app "out/Plainview_$version.dmg"
       - name: Try it
         run: |
+          node packages/npm/pack.mjs npm
+          node packages/npm/pack.mjs npm darwin out/Plainview.app
+          .github/try-npm.sh npm node_modules
+          codesign --verify --deep --strict --check-notarization -R=notarized "$(tar -xzf npm/korkje-plainview-darwin-*.tgz -C "$RUNNER_TEMP" && echo "$RUNNER_TEMP/package/Plainview.app")"
           hdiutil attach -quiet -mountpoint /tmp/plainview out/*.dmg
           cp -R /tmp/plainview/Plainview.app /Applications/
           .github/try.sh /Applications/Plainview.app/Contents/MacOS/plainview
@@ -149,4 +171,6 @@ jobs:
         with:
           name: plainview-macOS
           if-no-files-found: error
-          path: out/*.dmg
+          path: |
+            out/*.dmg
+            npm/*.tgz

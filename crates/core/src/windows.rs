@@ -7,7 +7,7 @@ use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::MetadataExt;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command};
 use std::ptr::{null, null_mut};
 
 use tempfile::{NamedTempFile, TempPath};
@@ -135,7 +135,7 @@ pub fn explain(error: io::Error) -> io::Error {
 }
 
 /// Starts a program that stays running when the caller's shell is stopped.
-pub fn spawn_detached(command: &mut Command) -> io::Result<()> {
+pub fn spawn_detached(command: &mut Command) -> io::Result<Child> {
     // The new process would otherwise hold on to the caller's pipes, and whoever
     // reads them would wait until the app quits.
     for which in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
@@ -149,10 +149,10 @@ pub fn spawn_detached(command: &mut Command) -> io::Result<()> {
     // Leaving the caller's job keeps the app alive when that job is ended, but
     // not every job allows it.
     let flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
-    if command.creation_flags(flags | CREATE_BREAKAWAY_FROM_JOB).spawn().is_ok() {
-        return Ok(());
+    if let Ok(child) = command.creation_flags(flags | CREATE_BREAKAWAY_FROM_JOB).spawn() {
+        return Ok(child);
     }
-    command.creation_flags(flags).spawn().map(drop)
+    command.creation_flags(flags).spawn()
 }
 
 /// Keeps a helper program from showing a console window.

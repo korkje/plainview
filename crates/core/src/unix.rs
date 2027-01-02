@@ -7,7 +7,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, fchown};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command};
 
 use tempfile::{NamedTempFile, TempPath};
 
@@ -108,7 +108,7 @@ pub fn explain(error: io::Error) -> io::Error {
 }
 
 /// Starts a program that stays running when the caller's shell is stopped.
-pub fn spawn_detached(command: &mut Command) -> io::Result<()> {
+pub fn spawn_detached(command: &mut Command) -> io::Result<Child> {
     // Safety: setsid is safe to call between fork and exec.
     unsafe {
         command.pre_exec(|| {
@@ -116,7 +116,7 @@ pub fn spawn_detached(command: &mut Command) -> io::Result<()> {
             Ok(())
         });
     }
-    command.spawn().map(drop)
+    command.spawn()
 }
 
 /// Keeps a helper program from showing a window of its own.

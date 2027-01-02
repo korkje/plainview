@@ -1,0 +1,48 @@
+# Runs the install scripts from the website, which get the latest release.
+name: Install
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [site/public/install.*, .github/workflows/install.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  script:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: runner.os == 'macOS'
+        run: |
+          cat site/public/install.sh | sh
+          .github/try.sh plainview
+          if sh site/public/install.sh; then echo "It replaced an open app"; exit 1; fi
+          pkill -x plainview-app
+          sleep 1
+          cat site/public/install.sh | sh
+          plainview --version
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          cat site/public/install.sh | sh
+          sudo apt-get install -y xvfb
+          xvfb-run -a .github/try.sh plainview
+          docker run --rm -v "$PWD/site/public/install.sh:/install.sh:ro" fedora:latest sh -c 'cat /install.sh | sh && plainview --version'
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-Content -Raw site/public/install.ps1 | iex
+          plainview --version
+          bash .github/try.sh plainview
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Stop-Process -Name plainview-app
+          # The version of PowerShell that comes with Windows.
+          powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -Raw site/public/install.ps1 | iex; plainview --version"
+          exit $LASTEXITCODE

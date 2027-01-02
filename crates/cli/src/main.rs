@@ -160,25 +160,85 @@ fn connect_or_start() -> Result<Stream, String> {
     let mut process = Process::new(app);
     process.arg("--background");
     process.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    platform::spawn_detached(&mut process).map_err(|e| format!("cannot start the app: {e}"))?;
+    let mut process = platform::spawn_detached(&mut process).map_err(|e| format!("cannot start the app: {e}"))?;
     let deadline = Instant::now() + Duration::from_secs(15);
     while Instant::now() < deadline {
         if let Ok(stream) = connect() {
             return Ok(stream);
+        }
+        match process.try_wait() {
+            // What the system says when a library is missing. Packages for Linux bring it, but npm can't.
+            Ok(Some(status)) if cfg!(target_os = "linux") && status.code() == Some(127) => {
+                return Err("the app needs WebKitGTK 4.1, which is libwebkit2gtk-4.1-0 on Debian and Ubuntu, and webkit2gtk4.1 on Fedora".into());
+            }
+            Ok(Some(status)) if !status.success() => return Err(format!("the app stopped while starting ({status})")),
+            _ => {}
         }
         std::thread::sleep(Duration::from_millis(20));
     }
     Err("the app did not start in time".into())
 }
 
+const APP: &str = if cfg!(windows) { "plainview-app.exe" } else { "plainview-app" };
+
 fn find_app() -> Option<PathBuf> {
     if let Some(app) = std::env::var_os("PLAINVIEW_APP") {
         return Some(app.into());
     }
-    let name = format!("plainview-app{}", std::env::consts::EXE_SUFFIX);
-    let beside = platform::canonical(&std::env::current_exe().ok()?).ok()?.with_file_name(name);
-    let installed = Path::new("/Applications/Plainview.app/Contents/MacOS/plainview-app");
-    [beside.as_path(), installed].into_iter().find(|p| p.is_file()).map(Into::into)
+    let command = platform::canonical(&std::env::current_exe().ok()?).ok()?;
+    choose_app(&command, &app_folders(), version_in)
+}
+
+/// The app beside the command, except that npm's copy leaves it to an installed one
+/// that is at least as new. So nobody ends up with two different apps.
+fn choose_app(command: &Path, folders: &[PathBuf], version: impl Fn(&Path) -> Option<Version>) -> Option<PathBuf> {
+    let beside = command.with_file_name(APP);
+    let mut installed = folders.iter().filter(|folder| !is_npm(folder) && folder.join(APP).is_file());
+    let found = if !beside.is_file() {
+        installed.next()
+    } else if is_npm(command) {
+        let own = parse_version(env!("CARGO_PKG_VERSION"));
+        installed.find(|folder| version(folder) >= own)
+    } else {
+        None
+    };
+    found.map(|folder| folder.join(APP)).or_else(|| beside.is_file().then_some(beside))
+}
+
+fn is_npm(path: &Path) -> bool {
+    path.components().any(|part| part.as_os_str() == "node_modules")
+}
+
+/// Where the app may be installed. On Windows and Linux that is on the PATH.
+fn app_folders() -> Vec<PathBuf> {
+    let home = |name: &str, rest: &str| std::env::var_os(name).map(|home| Path::new(&home).join(rest));
+    let mut folders = Vec::new();
+    if cfg!(target_os = "macos") {
+        folders.push("/Applications/Plainview.app/Contents/MacOS".into());
+        folders.extend(home("HOME", "Applications/Plainview.app/Contents/MacOS"));
+    } else if cfg!(windows) {
+        // A terminal that was open during the installation has the old PATH.
+        folders.extend(home("LOCALAPPDATA", "Plainview"));
+    }
+    if let Some(path) = std::env::var_os("PATH") {
+        folders.extend(std::env::split_paths(&path).filter(|folder| folder.is_absolute()));
+    }
+    folders
+}
+
+type Version = [u32; 3];
+
+fn parse_version(text: &str) -> Option<Version> {
+    let numbers: Vec<u32> = text.trim().split('.').map(|part| part.parse().ok()).collect::<Option<_>>()?;
+    numbers.try_into().ok()
+}
+
+/// The version of the app in a folder, which the command beside it knows.
+fn version_in(folder: &Path) -> Option<Version> {
+    let mut command = Process::new(folder.join(format!("plainview{}", std::env::consts::EXE_SUFFIX)));
+    platform::quiet(&mut command);
+    let output = command.arg("--version").stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    parse_version(std::str::from_utf8(&output.stdout).ok()?.strip_prefix("plainview ")?)
 }
 
 #[cfg(test)]
@@ -197,5 +257,40 @@ mod tests {
         ] {
             assert_eq!(split_line(arg), (path.into(), line), "{arg}");
         }
+    }
+    #[test]
+    fn the_copy_from_npm_leaves_it_to_a_newer_installed_app() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = |name: &str, has_app: bool| {
+            let folder = dir.path().join(name);
+            std::fs::create_dir_all(&folder).unwrap();
+            if has_app {
+                std::fs::write(folder.join(APP), "").unwrap();
+            }
+            folder
+        };
+        let (npm, global) = (folder("node_modules/plainview-x", true), folder("lib/node_modules/y", true));
+        let (empty, old, new, cargo) = (folder("empty", false), folder("old", true), folder("new", true), folder("cargo", false));
+        let version = |path: &Path| {
+            assert!(!is_npm(path), "npm's own folders are not an installed app");
+            if path.ends_with("new") { parse_version(env!("CARGO_PKG_VERSION")) } else { Some([0, 0, 9]) }
+        };
+        let choose = |from: &Path, folders: &[&PathBuf]| {
+            let folders: Vec<PathBuf> = folders.iter().map(|folder| folder.to_path_buf()).collect();
+            choose_app(&from.join("plainview"), &folders, version)
+        };
+        assert_eq!(choose(&npm, &[&global, &empty, &old, &new]), Some(new.join(APP)));
+        assert_eq!(choose(&npm, &[&global, &empty, &old]), Some(npm.join(APP)), "the installed one is too old");
+        assert_eq!(choose(&npm, &[]), Some(npm.join(APP)));
+        assert_eq!(choose(&old, &[&new]), Some(old.join(APP)), "an installed command keeps to its own app");
+        assert_eq!(choose(&cargo, &[&global, &empty, &old]), Some(old.join(APP)), "a command alone takes what there is");
+        assert_eq!(choose(&cargo, &[&global, &empty]), None);
+    }
+
+    #[test]
+    fn versions_are_compared_as_numbers() {
+        assert!(parse_version("0.10.0\n") > parse_version("0.9.12"));
+        assert_eq!(parse_version("0.1"), None);
+        assert!(None < parse_version("0.0.1"));
     }
 }
