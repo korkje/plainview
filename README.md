@@ -8,7 +8,13 @@ Open a file, read it, change a value when you need to. Agents can open it for yo
 
 ## Install
 
-[Download it](https://github.com/korkje/plainview/releases/latest) for macOS, Windows or Linux. [Get started](https://plainview.ola.dev/docs/getting-started/) has the details for each system.
+On macOS and Linux:
+
+```sh
+curl -fsSL https://plainview.ola.dev/install.sh | sh
+```
+
+Or [download it](https://github.com/korkje/plainview/releases/latest) for macOS, Windows or Linux. [Get started](https://plainview.ola.dev/docs/getting-started/) has the details for each system.
 
 ## Look at code
 

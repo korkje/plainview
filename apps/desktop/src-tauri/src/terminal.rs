@@ -41,10 +41,16 @@ fn states(command: &Path) -> [State; 2] {
     NAMES.map(|name| install::state(name, command, &folders))
 }
 
+/// Whether npm brought this copy. npm takes care of the command then, and may remove
+/// the copy at any time, so nothing should lead to it.
+fn is_npm(command: &Path) -> bool {
+    command.components().any(|part| part.as_os_str() == "node_modules")
+}
+
 /// Whether the terminal does not know `plainview` yet.
 #[tauri::command(async)]
 pub fn command_missing() -> bool {
-    command().is_some_and(|command| matches!(states(&command)[0], State::Missing | State::Outdated))
+    command().is_some_and(|command| !is_npm(&command) && matches!(states(&command)[0], State::Missing | State::Outdated))
 }
 
 /// Asks what to install, and installs it.
@@ -60,6 +66,9 @@ pub fn install_command(app: AppHandle) {
     // Where macOS runs a downloaded app from until it is moved.
     if command.starts_with("/Volumes") || command.components().any(|part| part.as_os_str() == "AppTranslocation") {
         return tell("Move plainview first", "Drag Plainview to your Applications folder and open it from there. Then the command can find it.".into());
+    }
+    if is_npm(&command) {
+        return tell("This copy came with npm", "To get plainview in every terminal, run npm install -g plainview, or download the app from plainview.ola.dev.".into());
     }
     let [full, short] = states(&command);
     let needed = |state: &State| matches!(state, State::Missing | State::Outdated);

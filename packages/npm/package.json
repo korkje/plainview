@@ -1,9 +1,11 @@
 {
   "name": "plainview",
-  "version": "0.1.1",
-  "description": "A small desktop app for looking at code, which agents can open for you. Early development.",
+  "description": "A small desktop app for looking at code, which agents can open for you",
+  "keywords": ["code", "viewer", "editor", "env", "agents", "cli"],
   "license": "MIT",
+  "homepage": "https://plainview.ola.dev",
   "repository": { "type": "git", "url": "git+https://github.com/korkje/plainview.git", "directory": "packages/npm" },
   "bin": { "plainview": "plainview.js" },
-  "files": ["plainview.js"]
+  "files": ["plainview.js", "systems.json"],
+  "engines": { "node": ">=18" }
 }
