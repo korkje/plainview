@@ -5,8 +5,9 @@ use std::time::{Duration, Instant};
 
 use clap::{CommandFactory, Parser, Subcommand, error::ErrorKind};
 use plainview_core::env::{is_env_file, is_key};
+use plainview_core::install::{Version, is_npm, parse_version};
 use plainview_core::platform::{self, Stream};
-use plainview_core::protocol::{Command, LOST, Open, Reply, connect, send};
+use plainview_core::protocol::{Command, LOST, Open, Reply, Updater, connect, send};
 use plainview_core::requests::RequestResult;
 
 /// Look at a file, change a value, and tell the caller what happened.
@@ -46,6 +47,8 @@ enum Action {
     },
     /// Withdraw a request
     Cancel { id: String },
+    /// Install the newest version
+    Update,
 }
 
 fn main() -> ExitCode {
@@ -67,6 +70,7 @@ fn run(args: Args) -> Result<u8, String> {
         Some(Action::Status { id }) => print(&request(Command::Status { id })?).map(|r| r.status.exit_code()),
         Some(Action::Wait { id, timeout }) => wait(id, timeout),
         Some(Action::Cancel { id }) => print(&request(Command::Cancel { id })?).map(|_| 0),
+        Some(Action::Update) => update(),
         None => open(args),
     }
 }
@@ -92,17 +96,7 @@ fn open(args: Args) -> Result<u8, String> {
         message: args.message,
         request: is_request,
     };
-    let open = Command::Open(open);
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let reply = loop {
-        match send(connect_or_start()?, &open) {
-            // It is quitting, so wait for it to end and start it again.
-            Err(message) if message == LOST && Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            reply => break reply?,
-        }
-    };
+    let reply = ask(&Command::Open(open))?;
     match reply {
         Reply::Opened => Ok(0),
         Reply::Request { result } if args.wait => {
@@ -111,6 +105,93 @@ fn open(args: Args) -> Result<u8, String> {
         }
         Reply::Request { result } => print(&result).map(|_| 0),
         Reply::Error { message } => Err(message),
+        Reply::Update { .. } => Err(UNEXPECTED.into()),
+    }
+}
+
+const UNEXPECTED: &str = "unexpected reply from the app";
+
+/// Sends a command to the app, and starts it first if needed.
+fn ask(command: &Command) -> Result<Reply, String> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        match send(connect_or_start()?, command) {
+            // It is quitting, so wait for it to end and start it again.
+            Err(message) if message == LOST && Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            reply => return reply,
+        }
+    }
+}
+
+/// The launcher that npm installs knows this one, and then has npm do it. On Windows
+/// npm cannot replace a command that is running.
+const LEAVE_IT_TO_NPM: u8 = 86;
+
+fn update() -> Result<u8, String> {
+    eprintln!("Looking for a newer version");
+    let (version, by) = match ask(&Command::Update)? {
+        Reply::Update { version: Some(version), by } => (version, by),
+        Reply::Update { version: None, .. } => {
+            println!("plainview is up to date");
+            return Ok(0);
+        }
+        Reply::Error { message } => return Err(message),
+        _ => return Err(UNEXPECTED.into()),
+    };
+    match by {
+        // The installer replaces this command too, so it must not wait for it.
+        Updater::App if cfg!(windows) => {
+            println!("Installing plainview {version}. What you had open comes back when it is done.");
+            Ok(0)
+        }
+        Updater::App => installed(&version),
+        Updater::Script => {
+            println!("Installing plainview {version} with {}", by.command());
+            let status = Process::new("sh").args(["-c", by.command()]).status().map_err(|e| e.to_string())?;
+            if !status.success() {
+                return Err("the new version was not installed".into());
+            }
+            if quit(&Command::Restart).is_err() {
+                println!("The new version opens the next time plainview starts.");
+            }
+            Ok(0)
+        }
+        Updater::Npm if std::env::var_os("PLAINVIEW_NPM").is_some() => {
+            quit(&Command::Quit)?;
+            Ok(LEAVE_IT_TO_NPM)
+        }
+        Updater::Npm | Updater::Nobody => {
+            println!("plainview {version} is out. To get it, run {}", by.command());
+            Ok(0)
+        }
+    }
+}
+
+/// Waits until the app has installed a version.
+fn installed(version: &str) -> Result<u8, String> {
+    println!("Installing plainview {version}");
+    let app = find_app().ok_or("cannot find the plainview app")?;
+    let folder = app.parent().unwrap_or(Path::new("/"));
+    // macOS may ask for a password first.
+    let deadline = Instant::now() + Duration::from_secs(120);
+    while version_in(folder) != parse_version(version) {
+        if Instant::now() > deadline {
+            return Err("the new version was not installed".into());
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    println!("plainview is now {version}");
+    Ok(0)
+}
+
+/// Ends or restarts the app, if it is running. Fails if something would be lost.
+fn quit(command: &Command) -> Result<(), String> {
+    let Ok(stream) = connect() else { return Ok(()) };
+    match send(stream, command)? {
+        Reply::Error { message } => Err(message),
+        _ => Ok(()),
     }
 }
 
@@ -145,7 +226,7 @@ fn request(command: Command) -> Result<RequestResult, String> {
     match send(stream, &command)? {
         Reply::Request { result } => Ok(result),
         Reply::Error { message } => Err(message),
-        Reply::Opened => Err("unexpected reply from the app".into()),
+        _ => Err(UNEXPECTED.into()),
     }
 }
 
@@ -205,10 +286,6 @@ fn choose_app(command: &Path, folders: &[PathBuf], version: impl Fn(&Path) -> Op
     found.map(|folder| folder.join(APP)).or_else(|| beside.is_file().then_some(beside))
 }
 
-fn is_npm(path: &Path) -> bool {
-    path.components().any(|part| part.as_os_str() == "node_modules")
-}
-
 /// Where the app may be installed. On Windows and Linux that is on the PATH.
 fn app_folders() -> Vec<PathBuf> {
     let home = |name: &str, rest: &str| std::env::var_os(name).map(|home| Path::new(&home).join(rest));
@@ -224,13 +301,6 @@ fn app_folders() -> Vec<PathBuf> {
         folders.extend(std::env::split_paths(&path).filter(|folder| folder.is_absolute()));
     }
     folders
-}
-
-type Version = [u32; 3];
-
-fn parse_version(text: &str) -> Option<Version> {
-    let numbers: Vec<u32> = text.trim().split('.').map(|part| part.parse().ok()).collect::<Option<_>>()?;
-    numbers.try_into().ok()
 }
 
 /// The version of the app in a folder, which the command beside it knows.

@@ -17,6 +17,13 @@
       ]
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEY3NTcxQjFEMjY3QTUwRTcKUldUblVIb21IUnRYOTQxUWhYbEx0aGsvMWdlcXFSay8xWFFyUjl2d1cvZm44dHErNmJGQktzUHcK",
+      "endpoints": ["https://github.com/korkje/plainview/releases/latest/download/latest.json"],
+      "requireSignedVersion": true
+    }
+  },
   "bundle": {
     "active": true,
     "targets": [

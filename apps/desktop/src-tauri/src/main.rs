@@ -12,6 +12,7 @@ mod macos;
 #[cfg(windows)]
 mod maximize;
 mod terminal;
+mod updates;
 mod watch;
 #[cfg(windows)]
 mod windows;
@@ -24,7 +25,7 @@ use std::time::Duration;
 
 use plainview_core::env::is_env_file;
 use plainview_core::folder::Folder;
-use plainview_core::protocol::{self, Command, Open};
+use plainview_core::protocol::{self, Command, Open, Updater};
 use plainview_core::requests::{Requests, Status};
 use plainview_core::session::Session;
 use plainview_core::{platform, server};
@@ -328,6 +329,14 @@ impl server::App for Windows {
         }
     }
 
+    fn update(&self) -> Result<(Option<String>, Updater), String> {
+        updates::update_for_command(&self.0)
+    }
+
+    fn quit(&self, restart: bool) -> Result<(), String> {
+        updates::quit_for_command(&self.0, restart)
+    }
+
     fn withdrawn(&self, id: &str) {
         let state = self.0.state::<Plainview>();
         let mut windows = state.windows();
@@ -343,8 +352,7 @@ fn quit(app: &AppHandle) {
     let state = app.state::<Plainview>();
     let labels: Vec<String> = state.windows().keys().cloned().collect();
     if labels.is_empty() {
-        server::stop();
-        return app.exit(0);
+        return updates::finish(app);
     }
     state.quitting.store(true, Ordering::Relaxed);
     for window in labels.iter().filter_map(|label| app.get_webview_window(label)) {
@@ -370,8 +378,7 @@ fn window_closed(app: &AppHandle, label: &str) {
         return;
     }
     if state.quitting.load(Ordering::Relaxed) {
-        server::stop();
-        return app.exit(0);
+        return updates::finish(app);
     }
     // Stay running without a Dock icon, to answer `plainview status` and open quickly.
     #[cfg(target_os = "macos")]
@@ -436,8 +443,10 @@ fn main() {
     #[cfg_attr(not(all(feature = "e2e", target_os = "macos")), expect(unused_mut))]
     let mut app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Plainview::default())
         .manage(menu::Commands::default())
+        .manage(updates::Updates::default())
         .on_menu_event(|app, event| menu::chosen(app, event.id().as_ref()))
         .invoke_handler(commands::all())
         .on_window_event(window_event)
@@ -450,7 +459,14 @@ fn main() {
             std::thread::spawn(move || watch::open_files(handle));
             #[cfg(target_os = "macos")]
             macos::protect(app.handle());
-            if !paths.is_empty() {
+            updates::start(app.handle());
+            updates::show_daily(app.handle());
+            if let Some(reopen) = updates::reopen(app.handle()) {
+                open_all(app.handle(), reopen.paths);
+                if let Some(problem) = reopen.problem {
+                    say(app.handle(), "Could not update plainview", problem).show(|_| {});
+                }
+            } else if !paths.is_empty() {
                 open_all(app.handle(), paths);
             } else if !background {
                 // Files opened from the system arrive just after the app starts.

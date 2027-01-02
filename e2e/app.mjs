@@ -82,7 +82,7 @@ export async function setup(t, script, contents = "A=1\r\nB=secret2 # note\r\n")
       child.on("close", async (code) => {
         if (code === null) console.error(`${t.name} hangs: ${await readFile(join(runtime, "notes.txt"), "utf8").catch(() => "the page never started")}`);
         assert.ok(!(out.stdout + out.stderr).includes(SECRET), "a secret leaked into the output");
-        done({ ...out, code, result: out.stdout ? JSON.parse(out.stdout) : null });
+        done({ ...out, code, result: out.stdout.startsWith("{") ? JSON.parse(out.stdout) : null });
       });
     });
   t.after(async () => {
