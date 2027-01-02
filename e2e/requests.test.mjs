@@ -4,7 +4,7 @@ import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
-import { app, MOD, SECRET, setup, together } from "./app.mjs";
+import { app, inFront, MOD, SECRET, setup, together } from "./app.mjs";
 
 const options = { concurrency: together, timeout: 120_000 };
 test("requests", options, async (t) => {
@@ -126,7 +126,7 @@ test("requests", options, async (t) => {
         await run(file);
         await Promise.all(["one æ.txt", "two.txt"].map((name) => noted(`shows ${name}`)));
       })),
-    t.test("the command is installed with its short name, unless that is taken", { skip: process.platform !== "darwin" }, async (t) => {
+    t.test("the command is installed with its short name, unless that is taken", { skip: inFront }, async (t) => {
       const { dir, env, noted } = await setup(t, `
         const invoke = window.__TAURI_INTERNALS__.invoke;
         const sheet = async (text, press) => {
@@ -201,7 +201,7 @@ test("requests", options, async (t) => {
 });
 
 // On its own, because keys only reach the window in front.
-test("the title bar and the keys work with the system's", { skip: process.platform !== "darwin" }, async (t) => {
+test("the title bar and the keys work with the system's", { skip: inFront }, async (t) => {
   const { file, run, read } = await setup(t, `
     const size = () => parseInt(getComputedStyle(document.documentElement).getPropertyValue("--code-size"));
     const { invoke } = window.__TAURI_INTERNALS__;

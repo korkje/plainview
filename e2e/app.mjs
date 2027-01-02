@@ -17,6 +17,15 @@ export const MOD = process.platform === "darwin" ? "metaKey" : "ctrlKey";
 export const together = process.platform === "darwin" ? 4 : 2;
 export const SECRET = "sk_test_do_not_leak";
 
+/**
+ * On macOS the windows stay invisible and never take the focus, so that you can go on
+ * working. Dialogs and the system's shortcuts need a window in front, so those tests
+ * only run with PLAINVIEW_E2E_SHOW=1, as they do on GitHub.
+ */
+export const quiet = process.platform === "darwin" && !process.env.PLAINVIEW_E2E_SHOW;
+/** What to give `skip` for those tests. They are for macOS only. */
+export const inFront = process.platform !== "darwin" || (quiet && "needs PLAINVIEW_E2E_SHOW=1");
+
 /** Runs in the page, before `script`. */
 const helpers = `
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -60,6 +69,7 @@ export async function setup(t, script, contents = "A=1\r\nB=secret2 # note\r\n")
     await note("finished"); })().catch((error) => window.top === window && window.__TAURI_INTERNALS__.invoke("note", { text: "failed: " + error }));`);
   const slot = takeSlot(t);
   const env = { ...process.env, PLAINVIEW_E2E_SLOT: String(slot), PLAINVIEW_RUNTIME_DIR: runtime, PLAINVIEW_E2E_SCRIPT: page };
+  if (quiet) env.PLAINVIEW_E2E_QUIET = "1";
   // Apps otherwise share one browser process on Windows, and one that starts
   // while it is shutting down stays blank.
   if (process.platform === "win32") env.WEBVIEW2_USER_DATA_FOLDER = join(runtime, "webview");

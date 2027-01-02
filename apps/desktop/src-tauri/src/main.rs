@@ -173,6 +173,10 @@ fn open(app: &AppHandle, open: Open, request: Option<String>) -> Result<(), Stri
             .map(|(label, _)| label.clone());
         if let Some(existing) = existing.and_then(|label| app.get_webview_window(&label)) {
             let _ = existing.emit_to(existing.label(), "goto", GoTo { line: open.line, focus: open.focus });
+            #[cfg(all(feature = "e2e", target_os = "macos"))]
+            if macos::is_quiet() {
+                return Ok(());
+            }
             let _ = existing.unminimize();
             return existing.set_focus().map_err(|e| e.to_string());
         }
@@ -195,7 +199,7 @@ fn show(app: &AppHandle, window: Window, title: &str) -> Result<(), String> {
         std::thread::spawn(move || folder.index());
     }
     #[cfg(target_os = "macos")]
-    let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+    let _ = app.set_activation_policy(macos::policy(tauri::ActivationPolicy::Regular));
     let spare = state.spare().take();
     let (label, page) = match spare.and_then(|label| Some((label.clone(), app.get_webview_window(&label)?))) {
         Some((label, page)) => (label, page),
@@ -208,6 +212,11 @@ fn show(app: &AppHandle, window: Window, title: &str) -> Result<(), String> {
     let _ = (width, height);
     state.windows().insert(label.clone(), window);
     let _ = page.emit_to(&label, "begin", ());
+    #[cfg(all(feature = "e2e", target_os = "macos"))]
+    if macos::is_quiet() {
+        let shown = page.clone();
+        return page.run_on_main_thread(move || macos::show_quietly(&shown)).map_err(|e| e.to_string());
+    }
     page.show().and_then(|()| page.set_focus()).map_err(|e| format!("Cannot show the window: {e}"))
 }
 
@@ -366,7 +375,7 @@ fn window_closed(app: &AppHandle, label: &str) {
     }
     // Stay running without a Dock icon, to answer `plainview status` and open quickly.
     #[cfg(target_os = "macos")]
-    let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+    let _ = app.set_activation_policy(macos::policy(tauri::ActivationPolicy::Accessory));
 }
 
 fn window_event(window: &tauri::Window, event: &WindowEvent) {
@@ -424,7 +433,8 @@ fn main() {
     if let Ok(folder) = protocol::runtime_dir() {
         let _ = std::fs::write(folder.join("app.pid"), std::process::id().to_string());
     }
-    let app = tauri::Builder::default()
+    #[cfg_attr(not(all(feature = "e2e", target_os = "macos")), expect(unused_mut))]
+    let mut app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Plainview::default())
         .manage(menu::Commands::default())
@@ -454,6 +464,11 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("the app is configured correctly");
+    // Before it starts, which would bring it to the front.
+    #[cfg(all(feature = "e2e", target_os = "macos"))]
+    if macos::is_quiet() {
+        app.set_activation_policy(tauri::ActivationPolicy::Prohibited);
+    }
     app.run(|app, event| match event {
         // Without a code, this only means that the last window closed.
         RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),

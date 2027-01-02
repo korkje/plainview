@@ -61,6 +61,37 @@ pub fn set_edited(window: &WebviewWindow, edited: bool) {
     }
 }
 
+/// How the app appears in the Dock: as asked, except in quiet tests.
+pub fn policy(wanted: tauri::ActivationPolicy) -> tauri::ActivationPolicy {
+    #[cfg(feature = "e2e")]
+    if is_quiet() {
+        return tauri::ActivationPolicy::Prohibited;
+    }
+    wanted
+}
+
+/// Whether the tests must leave whoever uses this computer alone.
+#[cfg(feature = "e2e")]
+pub fn is_quiet() -> bool {
+    std::env::var_os("PLAINVIEW_E2E_QUIET").is_some()
+}
+
+/// Shows a window that nobody sees or clicks. It is above the others, because macOS
+/// does not draw windows that are covered. Call on the main thread.
+#[cfg(feature = "e2e")]
+pub fn show_quietly(window: &WebviewWindow) {
+    const ABOVE: isize = 25;
+    let Ok(window) = window.ns_window() else { return };
+    let window = window.cast::<AnyObject>();
+    // Safety: standard calls on a window that is open, made on the main thread.
+    unsafe {
+        let _: () = msg_send![window, setAlphaValue: 0.01f64];
+        let _: () = msg_send![window, setIgnoresMouseEvents: true];
+        let _: () = msg_send![window, setLevel: ABOVE];
+        let _: () = msg_send![window, orderFrontRegardless];
+    }
+}
+
 /// Does what quitting from the Dock does.
 #[cfg(feature = "e2e")]
 pub fn terminate() {
