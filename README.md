@@ -14,6 +14,12 @@ On macOS and Linux:
 curl -fsSL https://pv.ola.dev/install.sh | sh
 ```
 
+On Windows, in PowerShell:
+
+```powershell
+irm https://pv.ola.dev/install.ps1 | iex
+```
+
 With npm, on all systems: `npm install -g plainview`, or `npx plainview` to just try it.
 
 Or [download it](https://github.com/korkje/plainview/releases/latest) for macOS, Windows or Linux. [Get started](https://plainview.ola.dev/docs/getting-started/) has the details for each system.
