@@ -22,6 +22,9 @@ interface Row {
   /** Shown after the name, in the list of changes. */
   detail?: string;
   depth: number;
+  /** Counted from 1 among the rows of the same folder. */
+  position: number;
+  siblings: number;
   folder: boolean;
   ignored: boolean;
   change?: Change;
@@ -142,10 +145,12 @@ export class Tree {
   private update() {
     this.rows = [];
     if (this.changedOnly) {
+      let position = 0;
       for (const change of this.changes.values()) {
         const name = change.path.slice(change.path.lastIndexOf("/") + 1);
         this.rows.push({
           path: change.path, name, detail: parentOf(change.path), depth: 0, folder: false, ignored: false, change,
+          position: ++position, siblings: this.changes.size,
         });
       }
     } else {
@@ -156,9 +161,11 @@ export class Tree {
   }
 
   private add(folder: string, depth: number) {
-    for (const entry of this.children.get(folder) ?? []) {
+    const entries = this.children.get(folder) ?? [];
+    let position = 0;
+    for (const entry of entries) {
       const path = join(folder, entry.name);
-      this.rows.push({ ...entry, path, depth, change: this.changes.get(path) });
+      this.rows.push({ ...entry, path, depth, change: this.changes.get(path), position: ++position, siblings: entries.length });
       if (entry.folder && this.expanded.has(path)) this.add(path, depth + 1);
     }
   }
@@ -185,22 +192,26 @@ export class Tree {
     dom.style.paddingLeft = `${6 + row.depth * 14}px`;
     dom.setAttribute("role", "treeitem");
     dom.setAttribute("aria-level", String(row.depth + 1));
+    // Not all rows are in the page, so they cannot be counted there.
+    dom.setAttribute("aria-posinset", String(row.position));
+    dom.setAttribute("aria-setsize", String(row.siblings));
     dom.setAttribute("aria-selected", String(row.path === this.current));
     if (row.folder) dom.setAttribute("aria-expanded", String(open));
     dom.classList.toggle("folder", row.folder);
     dom.classList.toggle("ignored", row.ignored);
     dom.classList.toggle("active", row.path === this.active);
+    const containsChanges = !row.change && row.folder && this.changedFolders.has(row.path);
     if (row.change) dom.classList.add(row.change.kind);
-    else if (row.folder && this.changedFolders.has(row.path)) dom.classList.add("contains-changes");
+    else if (containsChanges) dom.classList.add("contains-changes");
+    const said = [row.name, row.change?.kind ?? (containsChanges && "contains changes"), row.detail];
+    dom.setAttribute("aria-label", said.filter(Boolean).join(", "));
     const name = document.createElement("span");
     name.className = "name";
     name.textContent = row.name;
     dom.append(name);
     if (row.detail) dom.append(Object.assign(document.createElement("small"), { textContent: row.detail }));
     if (row.change) {
-      const mark = Object.assign(document.createElement("b"), { textContent: MARKS[row.change.kind] });
-      mark.setAttribute("aria-label", row.change.kind);
-      dom.append(mark);
+      dom.append(Object.assign(document.createElement("b"), { textContent: MARKS[row.change.kind] }));
     }
     return dom;
   }
