@@ -40,6 +40,10 @@ pub fn stop() {
     STOPPED.store(true, Ordering::SeqCst);
 }
 
+pub fn stopped() -> bool {
+    STOPPED.load(Ordering::SeqCst)
+}
+
 /// Whether an app is running that can still open things.
 fn answers() -> bool {
     protocol::connect().is_ok_and(|stream| {
@@ -95,12 +99,20 @@ fn handle(mut stream: Stream, app: &dyn App, requests: &Requests) -> io::Result<
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
     let mut line = String::new();
     BufReader::new(&stream).take(64 * 1024).read_line(&mut line)?;
-    let reply = match serde_json::from_str(&line) {
-        // Without a reply, the command knows that it should start the app again.
-        Ok(Command::Open(_) | Command::Launch { .. } | Command::Ping | Command::Update) if STOPPED.load(Ordering::SeqCst) => return Ok(()),
+    let command = serde_json::from_str(&line);
+    let needs_app = matches!(command, Ok(Command::Open(_) | Command::Launch { .. } | Command::Ping | Command::Update));
+    // Without a reply, the command knows that it should start the app again.
+    if needs_app && stopped() {
+        return Ok(());
+    }
+    let reply = match command {
         Ok(command) => run(command, app, requests),
         Err(_) => Reply::Error { message: "The app did not understand the command".into() },
     };
+    // It failed because the app began to end meanwhile.
+    if needs_app && stopped() && matches!(reply, Reply::Error { .. }) {
+        return Ok(());
+    }
     let mut line = serde_json::to_vec(&reply)?;
     line.push(b'\n');
     stream.write_all(&line)

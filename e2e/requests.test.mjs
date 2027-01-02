@@ -61,7 +61,10 @@ test("requests", options, async (t) => {
     }),
     t.test("quitting and starting again at once works every time", async (t) => {
       const { file, run } = await setup(t, `window.__TAURI_INTERNALS__.invoke("terminate");`);
-      for (let i = 0; i < 4; i++) assert.equal((await run(file, "--wait")).code, 10, `start ${i + 1}`);
+      for (let i = 0; i < 4; i++) {
+        const { code, stderr } = await run(file, "--wait");
+        assert.equal(code, 10, `start ${i + 1}: ${stderr}`);
+      }
     }),
     // On macOS the system draws them.
     t.test("the window's own close button asks about unsaved changes", { skip: process.platform === "darwin" }, async (t) => {
